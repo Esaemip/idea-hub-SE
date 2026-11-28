@@ -2,6 +2,7 @@
 from contextlib import closing
 import logging
 
+from ai.embeddings import ModelUnavailable
 from backend.database import connect
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,8 @@ def _record_failure(database_path, history_id, exc):
         message = '분석 중 보드가 변경되었습니다'
     elif isinstance(exc, InvalidAnalysis):
         message = 'AI 분석 결과가 계약에 맞지 않습니다'
+    elif isinstance(exc, ModelUnavailable):
+        message = 'AI 모델을 불러오지 못했습니다'
     else:
         # 모델이나 DB 오류 문자열에는 카드 내용이나 경로가 포함될 수 있다.
         message = '분석 처리 중 오류가 발생했습니다'

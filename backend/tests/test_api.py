@@ -11,6 +11,11 @@ from backend.database import connect
 from backend.main import create_app
 
 
+def without_summary(board):
+    """분석 응답에서 요약을 떼어 GET 보드 응답과 비교한다."""
+    return {key: value for key, value in board.items() if key != "analysis"}
+
+
 class ApiTests(unittest.TestCase):
     def setUp(self):
         self.temp = TemporaryDirectory()
@@ -155,6 +160,7 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             model.assert_called_once()
         result = response.json()
+        self.assertEqual(result.pop("analysis"), {"target_count": 4, "unclassified_count": 1})
         self.assertEqual(result, self.client.get(url).json())
         self.assertEqual(result["groups"][0]["name"], "내 알림")
         self.assertTrue(result["groups"][0]["name_is_manual"])
@@ -169,7 +175,9 @@ class ApiTests(unittest.TestCase):
         self.assertIsNone(items[cards[3]["id"]]["group_id"])
         self.assertTrue(all(items[card["id"]]["analyzed_at"] for card in cards))
         with patch("ai.grouping.embed_ideas") as model:
-            self.assertEqual(self.client.post(f"{url}/analyze", json={}).json(), result)
+            again = self.client.post(f"{url}/analyze", json={}).json()
+            self.assertEqual(again.pop("analysis"), {"target_count": 0, "unclassified_count": 0})
+            self.assertEqual(again, result)
             model.assert_not_called()
         with TestClient(create_app(self.path)) as restarted:
             self.assertEqual(restarted.get(url).json(), result)
@@ -189,6 +197,35 @@ class ApiTests(unittest.TestCase):
                     model.return_value = result
                 self.assertEqual(self.client.post(f"{url}/analyze", json={}).status_code, 503)
                 self.assertEqual(self.client.get(url).json(), before)
+
+    def test_model_unavailable_is_reported_separately(self):
+        from unittest.mock import patch
+        from ai.embeddings import ModelUnavailable
+        board_id = self.client.post("/boards", json={"title": "보드"}).json()["id"]
+        url = f"/boards/{board_id}"
+        self.client.post(f"{url}/ideas", json={"text": "카드"})
+        with patch("backend.main.propose_idea_groups", side_effect=ModelUnavailable("없음")):
+            response = self.client.post(f"{url}/analyze", json={})
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("서버 관리자", response.json()["detail"])
+        with closing(connect(self.path)) as db:
+            history = db.execute("SELECT status, error_message FROM analysis_results").fetchone()
+        self.assertEqual(tuple(history), ("failed", "AI 모델을 불러오지 못했습니다"))
+
+    def test_invisible_text_is_rejected(self):
+        board_id = self.client.post("/boards", json={"title": "보드"}).json()["id"]
+        for text in ("\u200b", " \u200b\ufeff ", "\u200d"):
+            with self.subTest(text=repr(text)):
+                self.assertEqual(self.client.post(f"/boards/{board_id}/ideas", json={"text": text}).status_code, 422)
+                self.assertEqual(self.client.post("/boards", json={"title": text}).status_code, 422)
+                self.assertEqual(self.client.post(f"/boards/{board_id}/groups", json={"name": text}).status_code, 422)
+        self.assertEqual(self.client.post(f"/boards/{board_id}/ideas", json={"text": "😀"}).status_code, 201)
+
+    def test_health_reports_model_status(self):
+        response = self.client.get("/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "ok")
+        self.assertIn(response.json()["model"], {"not_loaded", "loading", "ready", "unavailable"})
 
     def test_analysis_rejects_concurrent_edits(self):
         from unittest.mock import patch
@@ -211,7 +248,7 @@ class ApiTests(unittest.TestCase):
         url = f"/boards/{board['id']}"
         current = self.client.get(url).json()
         with patch("backend.main.propose_idea_groups") as model:
-            self.assertEqual(self.client.post(f"{url}/analyze", json={}).json(), current)
+            self.assertEqual(without_summary(self.client.post(f"{url}/analyze", json={}).json()), current)
             self.assertEqual(self.client.post("/boards/999/analyze", json={}).status_code, 404)
             model.assert_not_called()
 
@@ -231,7 +268,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(ideas[cards[1]["id"]]["group_id"], group_id)
         self.assertIsNone(ideas[cards[2]["id"]]["group_id"])
         self.assertTrue(all(ideas[card["id"]]["analyzed_at"] for card in cards))
-        self.assertEqual(self.client.get(url).json(), result)
+        self.assertEqual(self.client.get(url).json(), without_summary(result))
         with closing(connect(self.path)) as db:
             history = db.execute('SELECT status, target_count, completed_at FROM analysis_results WHERE board_id = ?', (board_id,)).fetchone()
             self.assertEqual((history['status'], history['target_count']), ('completed', 3))

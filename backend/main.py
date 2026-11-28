@@ -3,6 +3,8 @@
 from contextlib import asynccontextmanager, closing, contextmanager
 from pathlib import Path
 import logging
+import threading
+import unicodedata
 
 from fastapi import FastAPI, HTTPException, Response, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,9 +12,15 @@ from pydantic import BaseModel, Field, StrictInt, field_validator
 
 from backend.database import DEFAULT_DATABASE, connect, initialize_database
 from backend.analysis_service import StaleAnalysis, run_analysis
+from ai.embeddings import ModelUnavailable, load_model, model_status
 from ai.grouping import propose_idea_groups
 
 logger = logging.getLogger(__name__)
+
+
+def has_visible_text(value: str) -> bool:
+    """공백과 제로폭 공백 같은 보이지 않는 문자만 있으면 False."""
+    return any(not ch.isspace() and unicodedata.category(ch) != "Cf" for ch in value)
 
 
 class BoardCreate(BaseModel):
@@ -21,7 +29,7 @@ class BoardCreate(BaseModel):
     @field_validator("title")
     @classmethod
     def title_must_not_be_blank(cls, value: str) -> str:
-        if not value.strip():
+        if not has_visible_text(value):
             raise ValueError("보드 이름을 입력해 주세요.")
         return value
 
@@ -32,7 +40,7 @@ class IdeaInput(BaseModel):
     @field_validator("text")
     @classmethod
     def text_must_not_be_blank(cls, value: str) -> str:
-        if not value.strip():
+        if not has_visible_text(value):
             raise ValueError("아이디어 내용을 입력해 주세요.")
         return value
 
@@ -43,7 +51,7 @@ class GroupInput(BaseModel):
     @field_validator("name")
     @classmethod
     def name_must_not_be_blank(cls, value: str) -> str:
-        if not value.strip():
+        if not has_visible_text(value):
             raise ValueError("그룹 이름을 입력해 주세요.")
         return value
 
@@ -52,10 +60,23 @@ class IdeaGroupInput(BaseModel):
     group_id: StrictInt | None = Field(ge=1, le=2**63 - 1)
 
 
-def create_app(database_path: str | Path = DEFAULT_DATABASE) -> FastAPI:
+def preload_model_in_background():
+    """첫 분석 요청이 모델 다운로드를 기다리지 않게 서버 시작 직후 불러온다."""
+    def run():
+        try:
+            load_model()
+        except ModelUnavailable:
+            logger.exception("AI 모델을 미리 불러오지 못했습니다. GET /health에서 상태를 확인하세요.")
+
+    threading.Thread(target=run, name="model-preload", daemon=True).start()
+
+
+def create_app(database_path: str | Path = DEFAULT_DATABASE, *, preload_model: bool = False) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         initialize_database(database_path)
+        if preload_model:
+            preload_model_in_background()
         yield
 
     app = FastAPI(title="Idea Hub API", lifespan=lifespan)
@@ -107,6 +128,10 @@ def create_app(database_path: str | Path = DEFAULT_DATABASE) -> FastAPI:
                 (board_id,),
             )
 
+    @app.get("/health", summary="서버와 AI 모델 상태")
+    def health():
+        return {"status": "ok", "model": model_status()}
+
     @app.get("/boards")
     def list_boards():
         with closing(connect(database_path)) as db:
@@ -140,15 +165,29 @@ def create_app(database_path: str | Path = DEFAULT_DATABASE) -> FastAPI:
     @app.post("/boards/{board_id}/analyze", summary="아이디어 AI 분석")
     def analyze_board(board_id: int):
         # 없는 보드를 먼저 404로 처리하고, 분석 중에는 DB 쓰기 잠금을 잡지 않는다.
-        load_board_detail(board_id)
+        before = load_board_detail(board_id)
+        pending = {idea["id"] for idea in before["ideas"]
+                   if idea["analyzed_at"] is None and not idea["assignment_is_manual"]}
         try:
-            run_analysis(database_path, board_id, lambda request: propose_idea_groups(**request))
+            target_count = run_analysis(database_path, board_id, lambda request: propose_idea_groups(**request))
         except StaleAnalysis as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ModelUnavailable as exc:
+            logger.exception("AI 모델을 불러오지 못해 분석 실패: board_id=%s", board_id)
+            raise HTTPException(
+                status_code=503,
+                detail="AI 모델이 준비되지 않아 분류할 수 없어요. 서버 관리자에게 알려 주세요.",
+            ) from exc
         except Exception as exc:
             logger.exception("아이디어 분석 실패: board_id=%s", board_id)
             raise HTTPException(status_code=503, detail="분석에 실패했습니다. 잠시 후 다시 시도해 주세요.") from exc
-        return load_board_detail(board_id)
+        board = load_board_detail(board_id)
+        # 화면이 "분류할 메모 없음"과 "모두 미분류"를 구분해 안내할 수 있게 한다.
+        unclassified = sum(1 for idea in board["ideas"]
+                           if idea["id"] in pending and idea["analyzed_at"] and idea["group_id"] is None)
+        board["analysis"] = {"target_count": target_count,
+                             "unclassified_count": unclassified if target_count else 0}
+        return board
 
     @app.delete("/boards/{board_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_board(board_id: int):
@@ -244,4 +283,4 @@ def create_app(database_path: str | Path = DEFAULT_DATABASE) -> FastAPI:
     return app
 
 
-app = create_app()
+app = create_app(preload_model=True)

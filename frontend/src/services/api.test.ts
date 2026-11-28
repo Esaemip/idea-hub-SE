@@ -23,12 +23,24 @@ describe('createApiClient', () => {
     }
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(response), { status: 200, headers: { 'Content-Type': 'application/json' } }))
 
-    const board = await createApiClient('http://localhost:8000', 3).analyzeBoard()
+    const { board, summary } = await createApiClient('http://localhost:8000', 3).analyzeBoard()
 
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:8000/boards/3/analyze', expect.objectContaining({ method: 'POST', body: '{}' }))
     expect(board.groups[0]).toMatchObject({ id: 'server-group-5', serverId: 5 })
     expect(board.ideas[0].groupId).toBe('server-group-5')
     expect(board.ideas[1].groupId).toBeNull()
+    expect(summary).toBeNull()
+  })
+  it('reads the analysis summary when the server sends one', async () => {
+    const response = {
+      id: 3, title: '분석 보드', updated_at: '2026-11-25T01:00:00Z', groups: [], ideas: [],
+      analysis: { target_count: 4, unclassified_count: 4 },
+    }
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(response), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+
+    const { summary } = await createApiClient('http://localhost:8000', 3).analyzeBoard()
+
+    expect(summary).toEqual({ targetCount: 4, unclassifiedCount: 4 })
   })
   it('keeps a slow analysis request alive past the normal API timeout', async () => {
     vi.useFakeTimers()
@@ -46,7 +58,7 @@ describe('createApiClient', () => {
     finishAnalysis(new Response(JSON.stringify({
       id: 3, title: '분석 보드', updated_at: '2026-11-25T01:00:00Z', groups: [], ideas: [],
     }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
-    await expect(analysis).resolves.toMatchObject({ serverId: 3, groups: [], ideas: [] })
+    await expect(analysis).resolves.toMatchObject({ board: { serverId: 3, groups: [], ideas: [] } })
   })
   it('uses the B3 group rename and card move contracts', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
