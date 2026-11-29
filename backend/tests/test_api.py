@@ -182,6 +182,33 @@ class ApiTests(unittest.TestCase):
         with TestClient(create_app(self.path)) as restarted:
             self.assertEqual(restarted.get(url).json(), result)
 
+    def test_analysis_summary_includes_card_added_before_analysis_snapshot(self):
+        from unittest.mock import patch
+
+        from backend.analysis_service import run_analysis
+
+        board_id = self.client.post("/boards", json={"title": "보드"}).json()["id"]
+        url = f"/boards/{board_id}"
+
+        def add_card_then_analyze(database_path, board_id, analyzer):
+            with closing(connect(database_path)) as db, db:
+                db.execute("INSERT INTO ideas (board_id, text) VALUES (?, ?)", (board_id, "새 메모"))
+            return run_analysis(database_path, board_id, analyzer)
+
+        def leave_unclassified(**request):
+            return {"board_id": board_id, "groups": [],
+                    "unclassified_idea_ids": request["target_idea_ids"]}
+
+        with patch("backend.main.run_analysis", side_effect=add_card_then_analyze), \
+                patch("backend.main.propose_idea_groups", side_effect=leave_unclassified):
+            response = self.client.post(f"{url}/analyze", json={})
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertEqual(result["analysis"], {"target_count": 1, "unclassified_count": 1})
+        idea, = result["ideas"]
+        self.assertIsNone(idea["group_id"])
+        self.assertIsNotNone(idea["analyzed_at"])
+
     def test_analysis_failure_does_not_change_board(self):
         from unittest.mock import patch
         board_id = self.client.post("/boards", json={"title": "보드"}).json()["id"]

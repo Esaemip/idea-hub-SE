@@ -32,7 +32,7 @@ class AnalysisServiceTest(unittest.TestCase):
                 {'group_id': 10, 'name': '무시해야 할 이름', 'idea_ids': [2]},
                 {'group_id': None, 'name': '새 그룹', 'idea_ids': [3]}],
                 'unclassified_idea_ids': [4]}
-        self.assertEqual(run_analysis(self.db, 1, fake), 3)
+        self.assertEqual(run_analysis(self.db, 1, fake), {"target_count": 3, "unclassified_count": 1})
         with closing(connect(self.db)) as db:
             groups = list(db.execute('SELECT id, name, name_is_manual FROM groups ORDER BY id'))
             ideas = list(db.execute('SELECT id, group_id, assignment_is_manual, analyzed_at FROM ideas ORDER BY id'))
@@ -42,7 +42,8 @@ class AnalysisServiceTest(unittest.TestCase):
         self.assertEqual(ideas[2]['group_id'], groups[1]['id'])
         self.assertIsNone(ideas[3]['group_id'])
         self.assertTrue(all(row['analyzed_at'] for row in ideas[1:]))
-        self.assertEqual(run_analysis(self.db, 1, lambda _: self.fail('대상이 없으면 호출하지 않아야 함')), 0)
+        self.assertEqual(run_analysis(self.db, 1, lambda _: self.fail('대상이 없으면 호출하지 않아야 함')),
+                         {"target_count": 0, "unclassified_count": 0})
 
     def test_invalid_results_leave_everything_unchanged(self):
         results = [

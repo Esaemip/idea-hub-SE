@@ -165,11 +165,10 @@ def create_app(database_path: str | Path = DEFAULT_DATABASE, *, preload_model: b
     @app.post("/boards/{board_id}/analyze", summary="아이디어 AI 분석")
     def analyze_board(board_id: int):
         # 없는 보드를 먼저 404로 처리하고, 분석 중에는 DB 쓰기 잠금을 잡지 않는다.
-        before = load_board_detail(board_id)
-        pending = {idea["id"] for idea in before["ideas"]
-                   if idea["analyzed_at"] is None and not idea["assignment_is_manual"]}
+        with closing(connect(database_path)) as db:
+            get_board(db, board_id)
         try:
-            target_count = run_analysis(database_path, board_id, lambda request: propose_idea_groups(**request))
+            analysis = run_analysis(database_path, board_id, lambda request: propose_idea_groups(**request))
         except StaleAnalysis as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except ModelUnavailable as exc:
@@ -182,11 +181,7 @@ def create_app(database_path: str | Path = DEFAULT_DATABASE, *, preload_model: b
             logger.exception("아이디어 분석 실패: board_id=%s", board_id)
             raise HTTPException(status_code=503, detail="분석에 실패했습니다. 잠시 후 다시 시도해 주세요.") from exc
         board = load_board_detail(board_id)
-        # 화면이 "분류할 메모 없음"과 "모두 미분류"를 구분해 안내할 수 있게 한다.
-        unclassified = sum(1 for idea in board["ideas"]
-                           if idea["id"] in pending and idea["analyzed_at"] and idea["group_id"] is None)
-        board["analysis"] = {"target_count": target_count,
-                             "unclassified_count": unclassified if target_count else 0}
+        board["analysis"] = analysis
         return board
 
     @app.delete("/boards/{board_id}", status_code=status.HTTP_204_NO_CONTENT)
