@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { boardReducer, createGroup, createIdea, getGroupColor, mergeRemoteBoard } from '../domain/board'
-import { ApiError, createApiClient, type ApiClient } from '../services/api'
+import { ApiError, createApiClient, type AnalysisSummary, type ApiClient } from '../services/api'
 import { loadBoard, loadServerBoardCache, saveBoard } from '../services/storage'
 import type { Idea, SyncState } from '../types'
 
@@ -25,10 +25,21 @@ const defaultRemoteTaskMessages: RemoteTaskMessages = {
   preserved: '로컬 변경은 보존했습니다.',
 }
 
+/** 분석은 성공했지만 화면에 눈에 띄는 변화가 없을 때 이유를 알려 준다. */
+export const analysisNoticeFor = (summary: AnalysisSummary | null): string | null => {
+  if (!summary) return null
+  if (summary.targetCount === 0) return '새로 분류할 메모가 없어요. 메모를 더 적은 뒤 다시 눌러 주세요.'
+  if (summary.unclassifiedCount === summary.targetCount) {
+    return '비슷한 메모를 찾지 못해 이번 메모는 모두 미분류로 두었어요. 비슷한 주제의 메모를 더 적고 다시 눌러 보세요.'
+  }
+  return null
+}
+
 export const useIdeaBoard = () => {
   const [board, dispatch] = useReducer(boardReducer, undefined, () => hasRemoteConfiguration ? loadServerBoardCache(configuredBoardId) : loadBoard())
   const [syncState, setSyncState] = useState<SyncState>('local')
   const [analyzing, setAnalyzing] = useState(false)
+  const [analysisNotice, setAnalysisNotice] = useState<string | null>(null)
   const [syncMessage, setSyncMessage] = useState(hasRemoteConfiguration ? '서버 연결이 설정됐습니다. 필요할 때 최신 데이터를 불러오세요.' : '이 브라우저에 자동 저장됩니다.')
   const client = useMemo(() => makeClient(), [])
   const pendingIdeaCreates = useRef(new Map<string, Promise<number>>())
@@ -221,11 +232,14 @@ export const useIdeaBoard = () => {
     if (!client || analyzingRef.current) return false
     analyzingRef.current = true
     setAnalyzing(true)
+    setAnalysisNotice(null)
+    let notice: string | null = null
     try {
-      return await remoteTask(async (api) => {
+      const succeeded = await remoteTask(async (api) => {
         await Promise.all([...pendingIdeaCreates.current.values()])
-        const analyzed = await api.analyzeBoard()
+        const { board: analyzed, summary } = await api.analyzeBoard()
         dispatch({ type: 'hydrate', board: mergeRemoteBoard(analyzed, boardRef.current) })
+        notice = analysisNoticeFor(summary)
       }, {
         pending: '아이디어를 분석하는 중…',
         success: '분석 결과를 저장하고 화면에 반영했습니다.',
@@ -236,6 +250,8 @@ export const useIdeaBoard = () => {
             ? `${error.message} 기존 화면은 그대로 유지했습니다.`
             : '분석에 실패했습니다. 기존 화면은 그대로 유지했습니다.',
       })
+      if (succeeded) setAnalysisNotice(notice)
+      return succeeded
     } finally {
       analyzingRef.current = false
       setAnalyzing(false)
@@ -273,5 +289,7 @@ export const useIdeaBoard = () => {
     }
   }, [client])
 
-  return { board, syncState, syncMessage, remoteEnabled: Boolean(client), analyzing, addIdeas, updateIdea, deleteIdea, toggleFavorite, moveIdea, addGroup, renameGroup, analyzeBoard, reloadRemote, openBoard }
+  const dismissAnalysisNotice = useCallback(() => setAnalysisNotice(null), [])
+
+  return { board, syncState, syncMessage, remoteEnabled: Boolean(client), analyzing, analysisNotice, dismissAnalysisNotice, addIdeas, updateIdea, deleteIdea, toggleFavorite, moveIdea, addGroup, renameGroup, analyzeBoard, reloadRemote, openBoard }
 }

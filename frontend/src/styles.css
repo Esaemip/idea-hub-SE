@@ -157,6 +157,8 @@ textarea.note-text { display: block; white-space: pre-wrap; outline: none; curso
 .busy-pill { position: absolute; left: 50%; top: 76px; z-index: 7; transform: translateX(-50%); height: 44px; padding: 0 18px; display: flex; align-items: center; gap: 10px; border-radius: 22px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; box-shadow: 0 12px 32px rgba(17,17,24,.25); }
 .notice-banner { position: absolute; left: 50%; top: 76px; z-index: 7; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 48px); padding: 8px 8px 8px 16px; border-radius: 14px; background: #fff; border: 1.5px solid #f2b8c3; box-shadow: 0 12px 32px rgba(17,17,24,.14); font-size: 13px; animation: ih-fade .2s ease; }
 .notice-banner.danger > svg { color: var(--danger); flex: none; }
+.notice-banner.info { border-color: #c9d6f5; }
+.notice-banner.info > svg { color: #2f6feb; flex: none; }
 .notice-banner .button, .save-error .button { white-space: nowrap; flex: none; }
 .notice-banner > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .notice-banner > span > span { color: #4a4d57; }

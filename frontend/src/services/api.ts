@@ -23,6 +23,24 @@ interface RemoteBoard {
   ideas: RemoteIdea[]
 }
 
+export interface AnalysisSummary {
+  targetCount: number
+  unclassifiedCount: number
+}
+
+export interface AnalysisOutcome {
+  board: Board
+  // 예전 서버는 요약을 보내지 않으므로 null일 수 있다.
+  summary: AnalysisSummary | null
+}
+
+const readAnalysisSummary = (remote: unknown): AnalysisSummary | null => {
+  const analysis = remote && typeof remote === 'object' ? (remote as { analysis?: unknown }).analysis : undefined
+  if (!analysis || typeof analysis !== 'object') return null
+  const { target_count: targetCount, unclassified_count: unclassifiedCount } = analysis as Record<string, unknown>
+  return isInteger(targetCount) && isInteger(unclassifiedCount) ? { targetCount, unclassifiedCount } : null
+}
+
 const palette = ['#2f6feb', '#8b3fd9', '#0e9468', '#e8620f', '#d6336c', '#7a5c00']
 const REQUEST_TIMEOUT_MS = 10_000
 const ANALYSIS_TIMEOUT_MS = 5 * 60_000
@@ -137,7 +155,7 @@ const request = async <T>(baseUrl: string, path: string, init?: RequestInit, opt
 
 export interface ApiClient {
   loadBoard(): Promise<Board>
-  analyzeBoard(): Promise<Board>
+  analyzeBoard(): Promise<AnalysisOutcome>
   createIdea(text: string): Promise<RemoteIdea>
   updateIdea(id: number, text: string): Promise<RemoteIdea>
   deleteIdea(id: number): Promise<void>
@@ -158,7 +176,7 @@ export const createApiClient = (baseUrl: string, boardId: number): ApiClient => 
         timeoutMs: ANALYSIS_TIMEOUT_MS,
         timeoutMessage: '분석이 예상보다 오래 걸리고 있어요. 서버에서 새로고침해 결과를 확인한 뒤 다시 시도해 주세요.',
       })
-      return toBoard(remote)
+      return { board: toBoard(remote), summary: readAnalysisSummary(remote) }
     },
     createIdea: (text) => request(base, `/boards/${boardId}/ideas`, { method: 'POST', body: JSON.stringify({ text }) }),
     updateIdea: (id, text) => request(base, `/boards/${boardId}/ideas/${id}`, { method: 'PATCH', body: JSON.stringify({ text }) }),

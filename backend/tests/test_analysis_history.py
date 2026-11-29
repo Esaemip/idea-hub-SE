@@ -30,12 +30,13 @@ class AnalysisHistoryTests(unittest.TestCase):
             return {'board_id': request['board_id'],
                     'groups': [{'group_id': None, 'name': '새 그룹', 'idea_ids': [1, 2]}],
                     'unclassified_idea_ids': []}
-        self.assertEqual(run_analysis(self.path, 1, analyzer), 2)
+        self.assertEqual(run_analysis(self.path, 1, analyzer), {"target_count": 2, "unclassified_count": 0})
         record = self.history()[0]
         self.assertEqual((record['status'], record['target_count']), ('completed', 2))
         self.assertIsNotNone(record['completed_at'])
         self.assertIsNone(record['error_message'])
-        self.assertEqual(run_analysis(self.path, 1, lambda _: self.fail('대상이 없어 모델 실행 불필요')), 0)
+        self.assertEqual(run_analysis(self.path, 1, lambda _: self.fail('대상이 없어 모델 실행 불필요')),
+                         {"target_count": 0, "unclassified_count": 0})
         self.assertEqual(len(self.history()), 1)
         with closing(connect(self.path)) as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM ideas WHERE group_id IS NOT NULL AND analyzed_at IS NOT NULL').fetchone()[0], 2)
