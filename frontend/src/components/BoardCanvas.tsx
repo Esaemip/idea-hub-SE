@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { MAX_GROUP_NAME_LENGTH, MAX_IDEA_LENGTH, validateGroupName } from '../domain/board'
+import { MAX_GROUP_NAME_LENGTH, MAX_IDEA_LENGTH, hasVisibleText, validateGroupName } from '../domain/board'
 import {
   DRAFT_WIDTH, NOTE_WIDTH, ROW_NOTE_HEIGHT, ROW_NOTE_WIDTH, UNCLASSIFIED_THEME, WORLD_WIDTH, YELLOW_PAPER,
   canvasHeight, clampToWorld, draftHeight, layoutNotes, nextFreeSlot, noteHeight, overlaps, tilt, topicTheme,
@@ -146,7 +146,7 @@ export function BoardCanvas(props: BoardCanvasProps) {
   const commitDraft = (continueWriting: boolean) => {
     if (!draft || committing.current) return
     const text = draft.text.trim()
-    if (!text) { if (!continueWriting) setDraft(null); return }
+    if (!hasVisibleText(text)) { if (!continueWriting) setDraft(null); return }
     committing.current = true
     const at = { x: draft.x, y: draft.y }
     props.onCreate(text, at)
@@ -224,7 +224,7 @@ export function BoardCanvas(props: BoardCanvasProps) {
     setEditingId(null)
     if (text === null) return
     const trimmed = text.trim()
-    if (!trimmed || trimmed === idea.text || trimmed.length > MAX_IDEA_LENGTH) return
+    if (!hasVisibleText(trimmed) || trimmed === idea.text || trimmed.length > MAX_IDEA_LENGTH) return
     void props.onUpdate(idea, trimmed)
   }, [props])
   const dragStart = useCallback((event: DragEvent<HTMLDivElement>, idea: Idea) => {

@@ -2,6 +2,7 @@
 from contextlib import closing
 import logging
 
+from ai.embeddings import ModelUnavailable
 from backend.database import connect
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,8 @@ def _record_failure(database_path, history_id, exc):
         message = '분석 중 보드가 변경되었습니다'
     elif isinstance(exc, InvalidAnalysis):
         message = 'AI 분석 결과가 계약에 맞지 않습니다'
+    elif isinstance(exc, ModelUnavailable):
+        message = 'AI 모델을 불러오지 못했습니다'
     else:
         # 모델이나 DB 오류 문자열에는 카드 내용이나 경로가 포함될 수 있다.
         message = '분석 처리 중 오류가 발생했습니다'
@@ -77,7 +80,7 @@ def _record_failure(database_path, history_id, exc):
 
 
 def run_analysis(database_path, board_id, analyzer):
-    """분석 대상이 있으면 실행 이력을 남기고 결과를 원자적으로 저장한다."""
+    """분석 결과를 저장하고 이번 실행의 대상 수와 미분류 수를 반환한다."""
     with closing(connect(database_path)) as connection:
         connection.execute('BEGIN IMMEDIATE')
         groups, ideas = _snapshot(connection, board_id)
@@ -85,7 +88,7 @@ def run_analysis(database_path, board_id, analyzer):
                    if idea['analyzed_at'] is None and not idea['assignment_is_manual']]
         if not targets:
             connection.commit()
-            return 0
+            return {"target_count": 0, "unclassified_count": 0}
         history_id = connection.execute(
             "INSERT INTO analysis_results (board_id, status, target_count) VALUES (?, 'running', ?)",
             (board_id, len(targets))).lastrowid
@@ -130,4 +133,5 @@ def run_analysis(database_path, board_id, analyzer):
     except Exception as exc:
         _record_failure(database_path, history_id, exc)
         raise
-    return len(targets)
+    return {"target_count": len(targets),
+            "unclassified_count": len(result["unclassified_idea_ids"])}

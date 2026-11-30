@@ -245,4 +245,32 @@ describe('with the backend', () => {
     expect(screen.getByRole('button', { name: '서버 메모' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: '카드' })).toHaveAttribute('aria-selected', 'true')
   })
+
+  it('shows the model-unavailable message from the server', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => init?.method === 'POST'
+      ? json({ detail: 'AI 모델이 준비되지 않아 분류할 수 없어요. 서버 관리자에게 알려 주세요.' }, 503)
+      : json(remoteBoard))
+    const user = userEvent.setup()
+    await renderRemote()
+    await user.click(await screen.findByRole('button', { name: '분류하기' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('서버 관리자에게 알려 주세요.')
+  })
+
+  it.each([
+    [{ target_count: 0, unclassified_count: 0 }, '새로 분류할 메모가 없어요.'],
+    [{ target_count: 1, unclassified_count: 1 }, '비슷한 메모를 찾지 못해'],
+  ])('explains an analysis that grouped nothing (%o)', async (analysis, message) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => init?.method === 'POST'
+      ? json({ ...remoteBoard, analysis })
+      : json(remoteBoard))
+    const user = userEvent.setup()
+    await renderRemote()
+    await user.click(await screen.findByRole('button', { name: '분류하기' }))
+
+    const notice = await screen.findByText(message, { exact: false })
+    expect(notice.closest('.notice-banner')).toHaveTextContent('새로 묶인 메모가 없어요')
+    await user.click(screen.getByRole('button', { name: '안내 닫기' }))
+    expect(screen.queryByText(message, { exact: false })).not.toBeInTheDocument()
+  })
 })

@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { boardReducer, createGroup, createIdea, createStarterBoard, filterIdeas, mergeRemoteBoard, parseBulkIdeas } from './board'
+import { boardReducer, createGroup, createIdea, createStarterBoard, filterIdeas, hasVisibleText, mergeRemoteBoard, parseBulkIdeas, validateGroupName, validateIdea } from './board'
+
+describe('hasVisibleText', () => {
+  it('treats whitespace and zero-width characters as empty', () => {
+    for (const text of ['', '   ', '\u200b', ' \u200b\ufeff ', '\u200d']) expect(hasVisibleText(text)).toBe(false)
+    for (const text of ['a', '😀', ' 메모 ']) expect(hasVisibleText(text)).toBe(true)
+  })
+  it('rejects invisible-only ideas, group names and bulk lines', () => {
+    expect(validateIdea('\u200b')).toBe('아이디어 내용을 입력해 주세요.')
+    expect(validateGroupName('\u200b')).toBe('그룹 이름을 입력해 주세요.')
+    expect(parseBulkIdeas('\u200b\n메모').ideas).toEqual(['메모'])
+  })
+})
 
 describe('parseBulkIdeas', () => {
   it('removes blank lines and duplicates', () => {

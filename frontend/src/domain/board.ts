@@ -13,6 +13,9 @@ export const createId = (prefix: string): string => {
   return `${prefix}-${value}`
 }
 
+// 공백과 제로폭 공백(U+200B) 같은 보이지 않는 문자만 있는 입력을 막는다. 서버도 같은 기준으로 거절한다.
+export const hasVisibleText = (text: string): boolean => /[^\s\p{Cf}]/u.test(text)
+
 export const createIdea = (text: string, groupId: string | null = null): Idea => {
   const now = new Date().toISOString()
   return {
@@ -59,7 +62,7 @@ export interface BulkParseResult {
 }
 
 export const parseBulkIdeas = (input: string, existing: Idea[] = []): BulkParseResult => {
-  const lines = input.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  const lines = input.split(/\r?\n/).map((line) => line.trim()).filter(hasVisibleText)
   if (lines.length === 0) return { ideas: [], duplicates: 0, error: '한 줄에 하나씩 아이디어를 입력해 주세요.' }
   if (lines.length > MAX_BULK_IDEAS) {
     return { ideas: [], duplicates: 0, error: `한 번에 최대 ${MAX_BULK_IDEAS}개까지 입력할 수 있어요.` }
@@ -86,14 +89,14 @@ export const parseBulkIdeas = (input: string, existing: Idea[] = []): BulkParseR
 
 export const validateIdea = (text: string): string | null => {
   const value = text.trim()
-  if (!value) return '아이디어 내용을 입력해 주세요.'
+  if (!hasVisibleText(value)) return '아이디어 내용을 입력해 주세요.'
   if (value.length > MAX_IDEA_LENGTH) return `아이디어는 ${MAX_IDEA_LENGTH}자 이하여야 해요.`
   return null
 }
 
 export const validateGroupName = (name: string): string | null => {
   const value = name.trim()
-  if (!value) return '그룹 이름을 입력해 주세요.'
+  if (!hasVisibleText(value)) return '그룹 이름을 입력해 주세요.'
   if (value.length > MAX_GROUP_NAME_LENGTH) return `그룹 이름은 ${MAX_GROUP_NAME_LENGTH}자 이하여야 해요.`
   return null
 }

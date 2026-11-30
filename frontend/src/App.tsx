@@ -2,7 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'rea
 import { BoardCanvas } from './components/BoardCanvas'
 import { BoardTopBar, type BoardView } from './components/BoardTopBar'
 import { BulkInputDialog } from './components/BulkInputDialog'
-import { AlertIcon, CloseIcon, MissingIcon, OfflineIcon, SearchIcon } from './components/Icons'
+import { AlertIcon, CloseIcon, MissingIcon, OfflineIcon, SearchIcon, SparkIcon } from './components/Icons'
 import { Sidebar } from './components/Sidebar'
 import { ToolPanel, type CanvasTool } from './components/ToolPanel'
 import { DEFAULT_ZOOM_INDEX, ZOOM_STEPS, movePositionsToServerIds, positionKey, type Point } from './domain/layout'
@@ -21,7 +21,7 @@ const hintFor = (view: BoardView, tool: CanvasTool) => {
 
 export default function App() {
   const controller = useIdeaBoard()
-  const { board, analyzing, remoteEnabled, syncState, syncMessage, addIdeas, analyzeBoard, openBoard, reloadRemote } = controller
+  const { board, analyzing, analysisNotice, dismissAnalysisNotice, remoteEnabled, syncState, syncMessage, addIdeas, analyzeBoard, openBoard, reloadRemote } = controller
   // Phone-width screens: the menu and tool panel would cover the canvas, so they start folded and zoomed out.
   const [narrow] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 760)
   const [loadState, setLoadState] = useState<BoardLoadState>(remoteEnabled ? 'loading' : 'ready')
@@ -165,6 +165,14 @@ export default function App() {
             <span><strong>분류하지 못했어요</strong><span>{syncMessage}</span></span>
             <button className="button primary compact" type="button" disabled={!canAnalyze} onClick={() => { void analyze() }}>다시 시도</button>
             <button className="icon-button plain" type="button" aria-label="알림 닫기" onClick={() => setAnalysisFailed(false)}><CloseIcon /></button>
+          </div>
+        ) : null}
+
+        {analysisNotice && !analyzing && !analysisFailed ? (
+          <div className="notice-banner info" role="status">
+            <SparkIcon />
+            <span><strong>새로 묶인 메모가 없어요</strong><span>{analysisNotice}</span></span>
+            <button className="icon-button plain" type="button" aria-label="안내 닫기" onClick={dismissAnalysisNotice}><CloseIcon /></button>
           </div>
         ) : null}
 
