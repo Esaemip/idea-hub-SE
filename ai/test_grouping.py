@@ -37,7 +37,7 @@ class GroupingTests(unittest.TestCase):
             stricter = propose_idea_groups(**request, existing_threshold=.9)
         self.assertEqual(result["groups"], [
             dict(group_id=10, name="내 마감 알림", idea_ids=[2]),
-            dict(group_id=None, name="식당 메뉴를 추천해 줘", idea_ids=[3, 4])])
+            dict(group_id=None, name="식당 메뉴를 추천", idea_ids=[3, 4])])
         self.assertEqual(result["unclassified_idea_ids"], [5])
         self.assertEqual(stricter["unclassified_idea_ids"], [2, 5])
         self.assertEqual(request, original)

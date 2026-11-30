@@ -2,6 +2,7 @@ name: A2 embedding smoke test
 on:
   pull_request:
     paths:
+      - ai/evaluate_grouping.py
       - ai/grouping.py
       - ai/test_grouping.py
       - ai/similarity.py
@@ -61,3 +62,5 @@ jobs:
         env:
           IDEA_HUB_REAL_MODEL: '1'
         run: python -m unittest -v ai.test_grouping
+      - name: Evaluate 50 Korean idea cards
+        run: python -m ai.evaluate_grouping
