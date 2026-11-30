@@ -1,4 +1,5 @@
 """Incremental allocation proposals for the P2 server/AI contract."""
+import re
 from itertools import combinations
 from statistics import fmean
 
@@ -19,19 +20,22 @@ def _index(rows, key):
 def _cluster(ids, score, threshold):
     """Complete-link clustering. Sorted IDs break equal-score ties."""
     clusters = [(i,) for i in sorted(ids)]
-    while len(clusters) > 1:
-        best = None
-        for left, right in combinations(clusters, 2):
-            weakest = min(score(i, j) for i in left for j in right)
-            if weakest >= threshold and (best is None or weakest > best[0]):
-                best = weakest, left, right
-        if best is None:
+    links = {(a, b): score(a[0], b[0]) for a, b in combinations(clusters, 2)}
+    while links:
+        best = max(links.values())
+        if best < threshold:
             break
-        _, left, right = best
+        left, right = min(pair for pair, value in links.items() if value == best)
         clusters.remove(left)
         clusters.remove(right)
-        clusters.append(tuple(sorted(left + right)))
-        clusters.sort()
+        merged = tuple(sorted(left + right))
+        del links[left, right]
+        for other in clusters:
+            a = links.pop(tuple(sorted((left, other))))
+            b = links.pop(tuple(sorted((right, other))))
+            links[tuple(sorted((merged, other)))] = min(a, b)
+        clusters.append(merged)
+    clusters.sort()
     return clusters
 
 
@@ -93,6 +97,9 @@ def propose_idea_groups(board_id, target_idea_ids, groups, ideas, *,
             proposal["unclassified_idea_ids"].append(ids[0])
             continue
         representative = max(ids, key=lambda i: sum(score(i, j) for j in ids if j != i))
-        name = preprocess_text(by_idea[representative]["text"])[:40]
+        text = preprocess_text(by_idea[representative]["text"]).rstrip(".!?")
+        # Keep meaningful negation; shorten only explicit trailing request forms.
+        label = re.sub(r"(?:해\s*줘(?:요)?|해\s*주세요|을 추가하고 싶어요)$", "", text).strip()
+        name = (label or text or preprocess_text(by_idea[representative]["text"]))[:40]
         proposal["groups"].append({"group_id": None, "name": name, "idea_ids": list(ids)})
     return proposal
