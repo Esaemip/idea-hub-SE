@@ -1,0 +1,67 @@
+{
+  "board_id": 1,
+  "target_idea_ids": [
+    201,
+    202,
+    203,
+    204,
+    205
+  ],
+  "groups": [
+    {
+      "group_id": 10,
+      "name": "내가 정한 마감 알림",
+      "name_is_manual": true
+    }
+  ],
+  "ideas": [
+    {
+      "idea_id": 101,
+      "text": "마감 전에 알려줘",
+      "group_id": 10,
+      "assignment_is_manual": false
+    },
+    {
+      "idea_id": 102,
+      "text": "과제 마감 알림",
+      "group_id": null,
+      "assignment_is_manual": true
+    },
+    {
+      "idea_id": 103,
+      "text": "마감 하루 전 푸시 알림",
+      "group_id": 10,
+      "assignment_is_manual": true
+    },
+    {
+      "idea_id": 201,
+      "text": "제출 기한이 다가오면 알림을 보내줘",
+      "group_id": null,
+      "assignment_is_manual": false
+    },
+    {
+      "idea_id": 202,
+      "text": "오늘 학생식당 메뉴 보기",
+      "group_id": null,
+      "assignment_is_manual": false
+    },
+    {
+      "idea_id": 203,
+      "text": "학식에 뭐가 나오는지 확인",
+      "group_id": null,
+      "assignment_is_manual": false
+    },
+    {
+      "idea_id": 204,
+      "text": "마감 알림을 끄고 싶어",
+      "group_id": null,
+      "assignment_is_manual": false
+    },
+    {
+      "idea_id": 205,
+      "text": "알림",
+      "group_id": null,
+      "assignment_is_manual": false
+    }
+  ]
+}
