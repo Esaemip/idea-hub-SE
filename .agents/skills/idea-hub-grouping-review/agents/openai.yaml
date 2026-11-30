@@ -1,0 +1,4 @@
+interface:
+  display_name: "Idea Hub 그룹화 검토"
+  short_description: "아이디어 오분류를 재현하고 수동 배정 보존과 변경 효과를 검증합니다"
+  default_prompt: "$idea-hub-grouping-review 로 이 보드의 그룹화 결과를 검토하고 근거와 개선안을 알려줘."
