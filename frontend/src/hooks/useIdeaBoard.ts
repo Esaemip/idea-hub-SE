@@ -21,7 +21,7 @@ interface RemoteTaskMessages {
 }
 
 const defaultRemoteTaskMessages: RemoteTaskMessages = {
-  pending: '서버에 저장하는 중…',
+  pending: '저장 중…',
   success: '서버와 동기화됐습니다.',
   preserved: '로컬 변경은 보존했습니다.',
 }
@@ -207,7 +207,7 @@ export const useIdeaBoard = (selected?: Board, storageScope = scope) => {
         },
       })
     }, {
-      pending: '새 그룹을 서버에 만드는 중…',
+      pending: '새 그룹 만드는 중…',
       success: '새 그룹을 서버에 저장했습니다.',
       preserved: '입력한 이름으로 다시 시도해 주세요.',
     })
@@ -263,7 +263,7 @@ export const useIdeaBoard = (selected?: Board, storageScope = scope) => {
         success: '분석 결과를 저장하고 화면에 반영했습니다.',
         preserved: '기존 화면은 그대로 유지했습니다.',
         formatError: (error) => error instanceof ApiError && error.status === 409
-          ? '분석 중 보드가 변경됐어요. 서버에서 새로고침한 뒤 다시 분석해 주세요. 기존 화면은 그대로 유지했습니다.'
+          ? '분석 중 보드가 변경됐어요. 다시 시도하면 최신 메모로 분류해요. 기존 화면은 그대로 유지했습니다.'
           : error instanceof Error
             ? `${error.message} 기존 화면은 그대로 유지했습니다.`
             : '분석에 실패했습니다. 기존 화면은 그대로 유지했습니다.',
@@ -283,7 +283,7 @@ export const useIdeaBoard = (selected?: Board, storageScope = scope) => {
       const remote = await api.loadBoard()
       dispatch({ type: 'hydrate', board: mergeRemoteBoard(remote, boardRef.current) })
     }, {
-      pending: '서버 데이터를 불러오는 중…',
+      pending: '보드 불러오는 중…',
       success: '서버의 최신 보드를 불러왔습니다.',
       preserved: '기존 화면은 그대로 유지했습니다.',
     })

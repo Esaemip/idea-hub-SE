@@ -26,7 +26,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 @keyframes ih-spin { to { transform: rotate(360deg); } }
 @keyframes ih-shimmer { 0% { background-position: -320px 0; } 100% { background-position: 320px 0; } }
 @keyframes ih-stick { 0% { scale: .9; } 60% { scale: 1.04; } 100% { scale: 1; } }
-@keyframes pulse { 50% { opacity: .35; } }
 
 /* ---------- shared controls ---------- */
 .button { min-height: 42px; padding: 0 16px; border-radius: 12px; border: 1px solid transparent; cursor: pointer; font-weight: 700; font-size: 13px; transition: background .15s, border .15s; }
@@ -68,13 +67,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .sidebar-current { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 10px; background: #ececf0; font-size: 14px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sidebar-current small { margin-left: auto; color: var(--soft); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .sidebar-spacer { flex: 1; }
-.sidebar-sync { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid #e6e6ea; }
-.sidebar-sync .button { width: 100%; }
-.sync-chip { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 32px; padding: 0 12px; border-radius: 999px; background: #ececf0; font-size: 12px; font-weight: 700; color: #3c3f4a; }
-.sync-dot { width: 8px; height: 8px; border-radius: 50%; background: #7c7d84; }
-.sync-syncing .sync-dot { background: #e0a100; animation: pulse 1s infinite; }
-.sync-synced .sync-dot { background: #0e9468; }
-.sync-error .sync-dot { background: var(--danger); }
+.sidebar-pending { padding: 6px 10px; color: var(--muted); font-size: 12px; }
 
 .board-area { position: relative; flex: 1; min-width: 0; background-color: #fafaf7; background-image: linear-gradient(#efefea 1px, transparent 1px), linear-gradient(90deg, #efefea 1px, transparent 1px); background-size: 28px 28px; }
 
@@ -111,9 +104,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .free-board .sticky-note.card button { user-select: none; }
 .canvas-stage { position: relative; margin: 0 auto; }
 .canvas-world { position: absolute; transform-origin: 0 0; transition: transform .35s ease, height .6s cubic-bezier(.2,.8,.2,1); }
-.empty-board { position: absolute; left: 380px; top: 230px; width: 600px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; pointer-events: none; animation: ih-fade .4s ease; }
-.empty-board h2 { margin: 0; font-size: 26px; font-weight: 700; color: #3c3f4a; letter-spacing: -.5px; }
-.empty-board p { margin: 0; font-size: 17px; color: var(--soft); }
 
 .sticky-note { position: absolute; border-radius: 3px; border: 1px solid rgba(0,0,0,.04); overflow: hidden; animation: ih-stick .45s cubic-bezier(.2,.8,.2,1); transition: left .7s cubic-bezier(.2,.8,.2,1), top .7s cubic-bezier(.2,.8,.2,1), width .5s cubic-bezier(.2,.8,.2,1), height .5s cubic-bezier(.2,.8,.2,1), background-color .35s, box-shadow .25s, opacity .4s, transform .3s; }
 .sticky-note[draggable="true"] { cursor: grab; }
@@ -161,9 +151,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .sidebar-nav { gap: 4px; }
   .sidebar-caption { color: #6d7067; }
   .sidebar-current { height: 40px; background: #e4e6da; color: #353e30; }
-  .sidebar-sync { align-items: flex-start; gap: 3px; }
-  .sidebar-sync .sync-chip, .sidebar-sync .button { width: auto; border: 0; background: transparent; font-weight: 500; }
-  .sidebar-sync .button:hover { background: #e7e7df; }
   .top-bar { top: 0; right: 0; left: 0; min-height: 66px; padding: 10px 22px; gap: 12px; flex-wrap: nowrap; background: #fcfbf7; border-bottom: 1px solid var(--line); pointer-events: auto; }
   .view-tabs { padding: 3px; background: #eeeee7; border: none; border-radius: 9px; box-shadow: none; }
   .view-tabs button { height: 30px; border-radius: 7px; color: #625f55; }

@@ -60,13 +60,12 @@ describe('writing on the canvas', () => {
     emptyBoard()
     await renderApp()
 
-    expect(screen.getByLabelText('빈 아이디어 보드')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '메모 캔버스' })).toHaveTextContent(/^$/)
     const draft = screen.getByLabelText('빠른 메모')
     expect(draft).toHaveFocus()
 
     await user.keyboard('첫 번째 메모{Enter}')
     expect(note('첫 번째 메모')).toBeInTheDocument()
-    expect(screen.queryByLabelText('빈 아이디어 보드')).not.toBeInTheDocument()
 
     // The next draft is ready right away, so writing continues without clicking.
     const next = screen.getByLabelText('빠른 메모')

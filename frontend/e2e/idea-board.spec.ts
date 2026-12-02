@@ -14,7 +14,7 @@ test('write on an empty board, edit, delete and keep it after a reload', async (
   const api = await fakeApi(page)
   await page.reload()
 
-  await expect(page.getByLabel('빈 아이디어 보드')).toBeVisible()
+  await expect(page.getByRole('region', { name: '메모 캔버스' })).toHaveText('')
   await expect(quick(page)).toBeFocused()
   await page.keyboard.type('메인 화면은 심플하게')
   await page.keyboard.press('Enter')
@@ -40,6 +40,37 @@ test('write on an empty board, edit, delete and keep it after a reload', async (
   await expect.poll(() => api.state.ideas.map((idea) => idea.text)).toEqual(['메인 화면은 더 심플하게'])
   await page.reload()
   await expect(note(page, '메인 화면은 더 심플하게')).toBeVisible()
+})
+
+test('keeps routine saves quiet and shows feedback for a delayed or failed save', async ({ page, isMobile }) => {
+  await fakeApi(page)
+  await page.reload()
+  await expect(quick(page)).toBeVisible()
+  if (isMobile) await page.getByRole('button', { name: '메뉴 보기' }).click()
+  const sidebar = page.getByRole('complementary', { name: '메뉴' })
+  await expect(sidebar.getByRole('status')).toHaveCount(0)
+  await expect(sidebar.getByRole('button', { name: /새로고침/ })).toHaveCount(0)
+
+  let finishSave!: () => void
+  const pending = new Promise<void>(resolve => { finishSave = resolve })
+  await page.route('**/boards/1/ideas', async route => {
+    await pending
+    await route.fallback()
+  })
+  await quick(page).fill('저장 확인')
+  await quick(page).press('Enter')
+  try {
+    await expect(sidebar.getByRole('status')).toHaveText('저장 중…')
+  } finally { finishSave() }
+  await expect(sidebar.getByRole('status')).toHaveCount(0)
+  await expect(note(page, '저장 확인')).toBeVisible()
+
+  await page.route('**/boards/1/ideas', route => route.fulfill({ status: 503, json: { detail: '연결을 확인해 주세요.' } }))
+  await quick(page).fill('연결이 끊겼을 때 쓴 메모')
+  await quick(page).press('Enter')
+  const warning = page.getByRole('alert').filter({ hasText: '연결을 확인해 주세요' })
+  await expect(warning.getByRole('button', { name: '보드 다시 불러오기' })).toBeVisible()
+  await expect(note(page, '연결이 끊겼을 때 쓴 메모')).toBeVisible()
 })
 
 test('double-clicking the canvas leaves the fixed composer draft intact', async ({ page }) => {

@@ -8,7 +8,7 @@ import {
 import type { Idea, IdeaGroup } from '../types'
 import { AddGroupForm } from './AddGroupForm'
 import type { BoardView } from './BoardTopBar'
-import { ChevronIcon, PencilIcon, SproutIcon } from './Icons'
+import { ChevronIcon, PencilIcon } from './Icons'
 import { isComposing } from '../domain/keyboard'
 import { StickyNote, type NoteBox } from './StickyNote'
 import type { CanvasTool } from './ToolPanel'
@@ -354,7 +354,6 @@ export function BoardCanvas(props: BoardCanvasProps) {
     }
   }
 
-  const showEmpty = isCards && ideas.length === 0
   const cursor = tool === 'hand' ? 'grab' : 'default'
   const last = props.lastQuickId ? notes.get(props.lastQuickId) : undefined
   const lastX = last ? WORLD_LEFT + camera.x + last.x * zoom : 0
@@ -405,15 +404,6 @@ export function BoardCanvas(props: BoardCanvasProps) {
           onDragOver={onDragOver}
           onDrop={onDrop}
         >
-          {showEmpty ? (
-            <div className="empty-board" aria-label="빈 아이디어 보드">
-              <SproutIcon />
-              <h2>생각나는 대로 바로 적어 보세요</h2>
-              <p>다 쓰고 Enter를 누르면 메모지로 붙어요 · Shift+Enter는 다음 줄</p>
-              <p>아래 빠른 메모에서 이어서 작성하세요.</p>
-            </div>
-          ) : null}
-
           {rows.rows.map((row) => (
             <div key={`box-${row.key}`} className="topic-box" aria-hidden="true" style={{ top: row.boxY, height: row.boxH, borderColor: row.theme.border, background: row.theme.tint, opacity: !isCards && row.boxH > 0 ? 1 : 0 }}>
               {!isCards && row.ideas.length === 0 && row.boxH > 0 ? <span className="topic-empty">메모를 이곳으로 끌어오거나, 메모를 누른 뒤 이 주제를 고르세요</span> : null}

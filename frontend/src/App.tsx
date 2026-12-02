@@ -170,14 +170,12 @@ function BoardScreen({ selected, onSelect, scope, ownedBoards, onLogout }: Accou
           navigationError={navigationError}
           boardTitle={board.title}
           ideaCount={board.ideas.length}
-          syncState={syncState}
-          syncMessage={syncMessage}
-          remoteEnabled={remoteEnabled}
+          syncing={syncState === 'syncing'}
+          pendingMessage={syncState === 'syncing' && loadState === 'ready' && !analyzing ? syncMessage : null}
           locked={analyzing}
           onHide={() => setSidebarOpen(false)}
           onOpenSearch={() => setSearchOpen(true)}
           onOpenBulk={() => setBulkOpen(true)}
-          onReload={() => { void reloadRemote() }}
         />
       ) : null}
       <main className="board-area" aria-label={`${board.title} 보드`}>
@@ -281,7 +279,7 @@ function BoardScreen({ selected, onSelect, scope, ownedBoards, onLogout }: Accou
         {showSaveError ? (
           <div className="save-error" role="alert">
             <span>{syncMessage}</span>
-            {remoteEnabled ? <button type="button" className="button light compact" onClick={() => { void reloadRemote() }}>서버에서 다시 불러오기</button> : null}
+            {remoteEnabled ? <button type="button" className="button light compact" onClick={() => { void reloadRemote() }}>보드 다시 불러오기</button> : null}
             <button className="icon-button plain inverse" type="button" aria-label="알림 닫기" onClick={() => setDismissedError(syncMessage)}><CloseIcon /></button>
           </div>
         ) : null}

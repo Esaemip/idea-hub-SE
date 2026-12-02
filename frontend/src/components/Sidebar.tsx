@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { hasVisibleText } from '../domain/board'
-import type { Board, SyncState } from '../types'
+import type { Board } from '../types'
 import { LogoMark, NoteIcon, PanelIcon, PlusIcon, SearchIcon, StackIcon } from './Icons'
 
 interface SidebarProps {
@@ -11,26 +11,31 @@ interface SidebarProps {
   navigationError: string
   boardTitle: string
   ideaCount: number
-  syncState: SyncState
-  syncMessage: string
-  remoteEnabled: boolean
+  syncing: boolean
+  pendingMessage: string | null
   locked: boolean
   onHide: () => void
   onOpenSearch: () => void
   onOpenBulk: () => void
-  onReload: () => void
 }
 
-const syncLabels: Record<SyncState, string> = { local: '이 브라우저에 저장', syncing: '저장하는 중', synced: '서버에 저장됨', error: '저장 문제 있음' }
+function PendingStatus({ message }: { message: string }) {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), 800)
+    return () => window.clearTimeout(timer)
+  }, [])
+  return visible ? <span className="sidebar-pending" role="status">{message}</span> : null
+}
 
-export function Sidebar({ onLogout, previousBoards, onCreate, onSwitch, navigationError, boardTitle, ideaCount, syncState, syncMessage, remoteEnabled, locked, onHide, onOpenSearch, onOpenBulk, onReload }: SidebarProps) {
+export function Sidebar({ onLogout, previousBoards, onCreate, onSwitch, navigationError, boardTitle, ideaCount, syncing, pendingMessage, locked, onHide, onOpenSearch, onOpenBulk }: SidebarProps) {
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState('')
   const [error, setError] = useState('')
   const [creating, setCreating] = useState(false)
   const inFlight = useRef(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const busy = locked || syncState === 'syncing' || creating
+  const busy = locked || syncing || creating
   const cancel = () => {
     setEditing(false)
     trigger.current?.focus()
@@ -87,11 +92,8 @@ export function Sidebar({ onLogout, previousBoards, onCreate, onSwitch, navigati
         {navigationError && <span className="field-error" role="alert">{navigationError}</span>}
       </div>
       <span className="sidebar-spacer" />
+      {pendingMessage && <PendingStatus message={pendingMessage} />}
       {onLogout && <button className="sidebar-link" disabled={busy} onClick={onLogout}>로그아웃</button>}
-      <div className="sidebar-sync">
-        <span className={`sync-chip sync-${syncState}`} role="status" aria-busy={syncState === 'syncing'} title={syncMessage}><span className="sync-dot" aria-hidden="true" />{syncLabels[syncState]}</span>
-        {remoteEnabled ? <button className="button secondary compact" type="button" disabled={syncState === 'syncing' || locked} onClick={onReload}>서버에서 새로고침</button> : null}
-      </div>
     </aside>
   )
 }

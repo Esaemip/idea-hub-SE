@@ -24,10 +24,6 @@ export const PencilIcon = () => <Svg size={14}><path d="M16.5 3.5a2.1 2.1 0 013 
 export const AlertIcon = () => <Svg size={18} width={2.2}><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5" /><path d="M12 16.5v0.5" /></Svg>
 export const OfflineIcon = () => <Svg size={26}><path d="M3 3l18 18" /><path d="M8.5 8.5A5.5 5.5 0 006 13H5.5a3.5 3.5 0 000 7H17" /><path d="M11 6.2A6 6 0 0117.8 11 3.5 3.5 0 0120.6 17" /></Svg>
 export const MissingIcon = () => <Svg size={26}><path d="M5 4h14v11l-5 5H5z" /><path d="M14 20v-5h5" /><path d="M9.5 9.5l5 5M14.5 9.5l-5 5" /></Svg>
-export const SproutIcon = () => (
-  <svg width="92" height="92" viewBox="0 0 64 64" fill="none" stroke="#B8B9C2" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M32 58V30" /><path d="M32 34c-2-10-10-14-18-12 1 9 8 14 18 12z" /><path d="M32 30c2-10 10-14 18-12-1 9-8 14-18 12z" /><path d="M14 58c6-5 30-5 36 0" /></svg>
-)
-
 export const LogoMark = () => (
   <svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true">
     <rect width="28" height="28" rx="8" fill="#111118" />

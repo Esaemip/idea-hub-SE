@@ -226,7 +226,7 @@ export const createApiClient = (baseUrl: string, boardId: number): ApiClient => 
     async analyzeBoard() {
       const remote = await request<unknown>(base, `/boards/${boardId}/analyze`, { method: 'POST', body: JSON.stringify({}) }, {
         timeoutMs: ANALYSIS_TIMEOUT_MS,
-        timeoutMessage: '분석이 예상보다 오래 걸리고 있어요. 서버에서 새로고침해 결과를 확인한 뒤 다시 시도해 주세요.',
+        timeoutMessage: '분석이 예상보다 오래 걸리고 있어요. 보드를 다시 열어 분류 결과를 확인해 주세요.',
       })
       return { board: toBoard(remote), summary: readAnalysisSummary(remote) }
     },
