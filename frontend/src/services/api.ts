@@ -198,6 +198,7 @@ const request = async <T>(baseUrl: string, path: string, init?: RequestInit, opt
 }
 
 export interface ApiClient {
+  createBoard(title: string): Promise<Board>
   loadBoard(): Promise<Board>
   analyzeBoard(): Promise<AnalysisOutcome>
   loadAnalysisStatus(): Promise<AnalysisStatus>
@@ -212,6 +213,10 @@ export interface ApiClient {
 export const createApiClient = (baseUrl: string, boardId: number): ApiClient => {
   const base = baseUrl.replace(/\/$/, '')
   return {
+    async createBoard(title) {
+      const remote = await request<{ id: number; title: string; updated_at: string }>(base, '/boards', { method: 'POST', body: JSON.stringify({ title }) })
+      return toBoard({ ...remote, groups: [], ideas: [] })
+    },
     async loadBoard() {
       const remote = await request<unknown>(base, `/boards/${boardId}`)
       return toBoard(remote)
