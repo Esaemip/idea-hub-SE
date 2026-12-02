@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager, closing, contextmanager
 from pathlib import Path
 import logging
 import threading
+import time
 import unicodedata
 
 from fastapi import FastAPI, HTTPException, Response, status
@@ -73,6 +74,33 @@ def preload_model_in_background():
 
 
 def create_app(database_path: str | Path = DEFAULT_DATABASE, *, preload_model: bool = False) -> FastAPI:
+    progress_lock = threading.Lock()
+    analysis_progress = {}
+
+    def update_analysis_progress(board_id, stage, attempt=1, running=True):
+        with progress_lock:
+            previous = analysis_progress.get(board_id, {})
+            now = time.monotonic()
+            analysis_progress[board_id] = {
+                "status": "running" if running else stage,
+                "stage": stage,
+                "attempt": attempt,
+                "started_at": previous.get("started_at", now),
+                "finished_at": None if running else now,
+            }
+
+    def analysis_status(board_id):
+        with progress_lock:
+            current = analysis_progress.get(board_id)
+            if not current:
+                return {"status": "idle", "stage": "idle", "attempt": 0, "elapsed_ms": 0}
+            return {
+                "status": current["status"],
+                "stage": current["stage"],
+                "attempt": current["attempt"],
+                "elapsed_ms": max(0, round(((current.get("finished_at") or time.monotonic()) - current["started_at"]) * 1000)),
+            }
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         initialize_database(database_path)
@@ -163,22 +191,47 @@ def create_app(database_path: str | Path = DEFAULT_DATABASE, *, preload_model: b
     def read_board(board_id: int):
         return load_board_detail(board_id)
 
+    @app.get("/boards/{board_id}/analysis-status", summary="진행 중인 분석 단계")
+    def read_analysis_status(board_id: int):
+        with closing(connect(database_path)) as db:
+            get_board(db, board_id)
+        return analysis_status(board_id)
+
     @app.post("/boards/{board_id}/analyze", summary="아이디어 AI 분석")
     def analyze_board(board_id: int):
         # 없는 보드를 먼저 404로 처리하고, 분석 중에는 DB 쓰기 잠금을 잡지 않는다.
         with closing(connect(database_path)) as db:
             get_board(db, board_id)
+        with progress_lock:
+            current = analysis_progress.get(board_id)
+            if current and current["status"] == "running":
+                raise HTTPException(status_code=409, detail="이미 분석이 진행 중입니다.")
+            analysis_progress[board_id] = {
+                "status": "running", "stage": "preparing", "attempt": 1,
+                "started_at": time.monotonic(), "finished_at": None,
+            }
+        progress = lambda stage, attempt=1: update_analysis_progress(board_id, stage, attempt)
         try:
-            analysis = run_analysis(database_path, board_id, lambda request: analyze_with_fallback(request, propose_idea_groups))
+            analysis = run_analysis(
+                database_path,
+                board_id,
+                lambda request: analyze_with_fallback(
+                    request, propose_idea_groups, on_progress=progress),
+                on_progress=progress,
+            )
+            update_analysis_progress(board_id, "completed", running=False)
         except StaleAnalysis as exc:
+            update_analysis_progress(board_id, "failed", running=False)
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except ModelUnavailable as exc:
+            update_analysis_progress(board_id, "failed", running=False)
             logger.exception("AI 모델을 불러오지 못해 분석 실패: board_id=%s", board_id)
             raise HTTPException(
                 status_code=503,
                 detail="AI 모델이 준비되지 않아 분류할 수 없어요. 서버 관리자에게 알려 주세요.",
             ) from exc
         except Exception as exc:
+            update_analysis_progress(board_id, "failed", running=False)
             logger.exception("아이디어 분석 실패: board_id=%s", board_id)
             raise HTTPException(status_code=503, detail="분석에 실패했습니다. 잠시 후 다시 시도해 주세요.") from exc
         board = load_board_detail(board_id)

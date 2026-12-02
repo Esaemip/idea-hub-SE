@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import httpx
 
-from backend.grouping_strategies import analyze_with_fallback
+from backend.grouping_strategies import _compact_request, analyze_with_fallback
 
 REQUEST = {
     "board_id": 1,
@@ -37,7 +37,10 @@ class FallbackTests(unittest.TestCase):
     @patch("backend.grouping_strategies._groq", return_value=VALID)
     @patch("backend.grouping_strategies._gemini", side_effect=httpx.ConnectError("failure"))
     def test_groq_after_gemini_failure(self, gemini, groq):
-        self.assertEqual(analyze_with_fallback(REQUEST, self.local), VALID)
+        result = analyze_with_fallback(REQUEST, self.local)
+        self.assertEqual(result, VALID)
+        self.assertEqual([item["provider"] for item in result.attempts], ["gemini", "groq"])
+        self.assertEqual([item["status"] for item in result.attempts], ["network_error", "success"])
         groq.assert_called_once()
 
     @patch.dict("os.environ", {"GEMINI_API_KEY": "test", "GROQ_API_KEY": "test"}, clear=True)
@@ -68,7 +71,35 @@ class FallbackTests(unittest.TestCase):
 
     @patch.dict("os.environ", {}, clear=True)
     def test_local_without_keys(self):
-        self.assertEqual(analyze_with_fallback(REQUEST, self.local), LOCAL)
+        stages = []
+        result = analyze_with_fallback(REQUEST, self.local, lambda provider, attempt: stages.append((provider, attempt)))
+        self.assertEqual(result, LOCAL)
+        self.assertEqual(stages, [("local", 1)])
+        self.assertEqual(result.attempts[0]["status"], "success")
+
+    @patch.dict("os.environ", {"GEMINI_API_KEY": "test", "GROQ_API_KEY": "test"}, clear=True)
+    @patch("backend.grouping_strategies._groq", return_value=VALID)
+    @patch("backend.grouping_strategies._gemini", side_effect=httpx.TimeoutException("slow"))
+    def test_timeout_switches_to_groq_without_retry(self, gemini, groq):
+        stages = []
+        result = analyze_with_fallback(REQUEST, self.local, lambda provider, attempt: stages.append((provider, attempt)))
+        self.assertEqual(result.provider, "groq")
+        self.assertEqual(gemini.call_count, 1)
+        self.assertEqual(stages, [("gemini", 1), ("groq", 1)])
+        self.assertEqual(result.attempts[0]["status"], "timeout")
+
+    def test_external_request_omits_irrelevant_history_and_limits_references(self):
+        request = {**REQUEST, "ideas": [
+            *REQUEST["ideas"],
+            *[{"idea_id": 100 + index, "text": f"참고 {index}", "group_id": 10,
+               "assignment_is_manual": False} for index in range(20)],
+            *[{"idea_id": 200 + index, "text": f"과거 미분류 {index}", "group_id": None,
+               "assignment_is_manual": False} for index in range(30)],
+        ]}
+        compact = _compact_request(request)
+        self.assertEqual({idea["idea_id"] for idea in compact["ideas"]}, {2, 3})
+        self.assertLessEqual(len(compact["groups"][0]["reference_ideas"]), 5)
+        self.assertNotIn("assignment_is_manual", json.dumps(compact))
 
     @patch.dict("os.environ", {"GEMINI_API_KEY": "test", "GROQ_API_KEY": "test"}, clear=True)
     @patch("backend.grouping_strategies._groq", return_value=VALID)

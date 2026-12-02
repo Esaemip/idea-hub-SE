@@ -76,3 +76,19 @@ $env:GROQ_API_KEY = [Environment]::GetEnvironmentVariable('GROQ_API_KEY', 'User'
 ```
 
 보드 제목, 아이디어와 그룹 정보가 외부 공급자에 전송됩니다. 키가 없거나 공급자의 응답이 계약에 맞지 않으면 다음 전략을 시도합니다. 모든 외부 전략이 실패하면 기존 로컬 모델을 사용합니다. 키를 저장소나 로그에 기록하지 마세요.
+
+Gemini가 오래 걸릴 때 Groq로 빠르게 전환하도록 기본 제한 시간은 각각 8초와 20초입니다. 보드가 커지면 외부 공급자에는 이번 분석 대상과 기존 그룹당 최대 5개의 참고 카드만 전송합니다. 다음 환경 변수로 조정할 수 있습니다.
+
+```powershell
+$env:GEMINI_TIMEOUT_SECONDS = "8"
+$env:GROQ_TIMEOUT_SECONDS = "20"
+$env:LLM_GROUP_REFERENCE_LIMIT = "5"
+```
+
+동일한 P2 요청 JSON을 두 공급자에 반복 전송해 평균뿐 아니라 p95·최장 시간·실패 횟수를 비교할 수 있습니다. 출력에는 API 키나 응답 본문이 포함되지 않습니다. 무료 호출 한도를 사용하므로 실행 횟수는 필요한 만큼만 지정하세요.
+
+```powershell
+python -m backend.benchmark_grouping_providers --input .agents/skills/idea-hub-grouping-review/references/example-board.json --runs 5
+```
+
+분석 중 화면은 `GET /boards/{board_id}/analysis-status`를 짧게 조회해 `preparing`, `gemini`, `groq`, `local`, `saving` 단계를 표시합니다. 이 상태는 실행 중인 서버 메모리에만 보관하며 분석 결과와 카드 배정은 기존처럼 SQLite에 저장합니다.

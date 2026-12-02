@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { boardReducer, createGroup, createIdea, getGroupColor, mergeRemoteBoard } from '../domain/board'
-import { ApiError, createApiClient, type AnalysisSummary, type ApiClient } from '../services/api'
+import { ApiError, createApiClient, type AnalysisStage, type AnalysisSummary, type ApiClient } from '../services/api'
 import { loadBoard, loadServerBoardCache, saveBoard } from '../services/storage'
 import type { Idea, SyncState } from '../types'
 
@@ -43,6 +43,7 @@ export const useIdeaBoard = () => {
   const [board, dispatch] = useReducer(boardReducer, undefined, () => hasRemoteConfiguration ? loadServerBoardCache(configuredBoardId) : loadBoard())
   const [syncState, setSyncState] = useState<SyncState>('local')
   const [analyzing, setAnalyzing] = useState(false)
+  const [analysisStage, setAnalysisStage] = useState<AnalysisStage | null>(null)
   const [analysisNotice, setAnalysisNotice] = useState<string | null>(null)
   const [syncMessage, setSyncMessage] = useState(hasRemoteConfiguration ? '서버 연결이 설정됐습니다. 필요할 때 최신 데이터를 불러오세요.' : '이 브라우저에 자동 저장됩니다.')
   const client = useMemo(() => makeClient(), [])
@@ -236,14 +237,24 @@ export const useIdeaBoard = () => {
     if (!client || analyzingRef.current) return false
     analyzingRef.current = true
     setAnalyzing(true)
+    setAnalysisStage('preparing')
     setAnalysisNotice(null)
     let notice: string | null = null
     try {
       const succeeded = await remoteTask(async (api) => {
         await Promise.all([...pendingIdeaCreates.current.values()])
-        const { board: analyzed, summary } = await api.analyzeBoard()
-        dispatch({ type: 'hydrate', board: mergeRemoteBoard(analyzed, boardRef.current) })
-        notice = analysisNoticeFor(summary)
+        const poll = window.setInterval(() => {
+          void api.loadAnalysisStatus().then((status) => {
+            if (status.status === 'running') setAnalysisStage(status.stage)
+          }).catch(() => { /* The analysis request remains the source of truth. */ })
+        }, 300)
+        try {
+          const { board: analyzed, summary } = await api.analyzeBoard()
+          dispatch({ type: 'hydrate', board: mergeRemoteBoard(analyzed, boardRef.current) })
+          notice = analysisNoticeFor(summary)
+        } finally {
+          window.clearInterval(poll)
+        }
       }, {
         pending: '아이디어를 분석하는 중…',
         success: '분석 결과를 저장하고 화면에 반영했습니다.',
@@ -259,6 +270,7 @@ export const useIdeaBoard = () => {
     } finally {
       analyzingRef.current = false
       setAnalyzing(false)
+      setAnalysisStage(null)
     }
   }, [client, remoteTask])
 
@@ -295,5 +307,5 @@ export const useIdeaBoard = () => {
 
   const dismissAnalysisNotice = useCallback(() => setAnalysisNotice(null), [])
 
-  return { board, syncState, syncMessage, remoteEnabled: Boolean(client), analyzing, analysisNotice, dismissAnalysisNotice, addIdeas, updateIdea, deleteIdea, toggleFavorite, moveIdea, addGroup, renameGroup, analyzeBoard, reloadRemote, openBoard }
+  return { board, syncState, syncMessage, remoteEnabled: Boolean(client), analyzing, analysisStage, analysisNotice, dismissAnalysisNotice, addIdeas, updateIdea, deleteIdea, toggleFavorite, moveIdea, addGroup, renameGroup, analyzeBoard, reloadRemote, openBoard }
 }
