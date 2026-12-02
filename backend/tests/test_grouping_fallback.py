@@ -51,6 +51,17 @@ class FallbackTests(unittest.TestCase):
 
     @patch.dict("os.environ", {"GEMINI_API_KEY": "test"}, clear=True)
     @patch("backend.grouping_strategies._gemini")
+    def test_retry_omits_saved_group_with_no_new_assignments(self, gemini):
+        request = {**REQUEST, "groups": [*REQUEST["groups"], {"group_id": 20, "name": "빈 주제"}]}
+        empty_group = {"group_id": 20, "name": "빈 주제", "idea_ids": []}
+        gemini.side_effect = [{**VALID, "groups": [*VALID["groups"], empty_group]}, VALID]
+        result = analyze_with_fallback(request, self.local)
+        self.assertEqual(result, VALID)
+        self.assertEqual([step["status"] for step in result.attempts], ["invalid", "success"])
+        self.assertIn("Omit groups", gemini.call_args_list[1].args[0]["validation_feedback"])
+
+    @patch.dict("os.environ", {"GEMINI_API_KEY": "test"}, clear=True)
+    @patch("backend.grouping_strategies._gemini")
     def test_invalid_response_is_retried_with_feedback(self, gemini):
         gemini.side_effect = [
             {"board_id": 1, "groups": [], "unclassified_idea_ids": [2]},

@@ -25,6 +25,8 @@ SYSTEM_PROMPT = (
     "For EVERY new group group_id MUST be null, never invent group IDs. "
     "Only use existing group_id values from groups, and include every target ID "
     "exactly once across all group idea_ids and unclassified_idea_ids. "
+    "Only return groups receiving at least one target. Omit all other groups, "
+    "including empty saved groups. Never output an empty idea_ids list. "
     "Example: {\"board_id\": 1, \"groups\": [{\"group_id\": null, \"name\": \"주제\", "
     "\"idea_ids\": [1, 2]}], \"unclassified_idea_ids\": [3]}."
 )
@@ -146,7 +148,8 @@ def analyze_with_fallback(request, local_analyzer, on_progress=None):
                     "validation_feedback": (
                         "Your previous response did not satisfy the contract. Include every "
                         "target ID exactly once; do not include other IDs. Use null for new "
-                        "groups and only listed IDs for existing groups. Return valid JSON."
+                        "groups and only listed IDs for existing groups. Omit groups that "
+                        "receive no targets; each returned idea_ids must be nonempty. Return valid JSON."
                     ),
                 }
                 result = provider(payload, key)
