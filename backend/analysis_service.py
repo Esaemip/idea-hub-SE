@@ -136,5 +136,9 @@ def run_analysis(database_path, board_id, analyzer):
     except Exception as exc:
         _record_failure(database_path, history_id, exc)
         raise
-    return {"target_count": len(targets),
-            "unclassified_count": len(result["unclassified_idea_ids"])}
+    summary = {"target_count": len(targets),
+               "unclassified_count": len(result["unclassified_idea_ids"])}
+    provider = getattr(result, "provider", None)
+    if provider in ("gemini", "groq", "local"):
+        summary["provider"] = provider
+    return summary

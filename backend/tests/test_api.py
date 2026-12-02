@@ -160,7 +160,7 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             model.assert_called_once()
         result = response.json()
-        self.assertEqual(result.pop("analysis"), {"target_count": 4, "unclassified_count": 1})
+        self.assertEqual(result.pop("analysis"), {"target_count": 4, "unclassified_count": 1, "provider": "local"})
         self.assertEqual(result, self.client.get(url).json())
         self.assertEqual(result["groups"][0]["name"], "내 알림")
         self.assertTrue(result["groups"][0]["name_is_manual"])
@@ -204,7 +204,7 @@ class ApiTests(unittest.TestCase):
             response = self.client.post(f"{url}/analyze", json={})
         self.assertEqual(response.status_code, 200)
         result = response.json()
-        self.assertEqual(result["analysis"], {"target_count": 1, "unclassified_count": 1})
+        self.assertEqual(result["analysis"], {"target_count": 1, "unclassified_count": 1, "provider": "local"})
         idea, = result["ideas"]
         self.assertIsNone(idea["group_id"])
         self.assertIsNotNone(idea["analyzed_at"])

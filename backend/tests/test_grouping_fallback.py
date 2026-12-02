@@ -46,6 +46,26 @@ class FallbackTests(unittest.TestCase):
     def test_local_after_failures(self, gemini, groq):
         self.assertEqual(analyze_with_fallback(REQUEST, self.local), LOCAL)
 
+    @patch.dict("os.environ", {"GEMINI_API_KEY": "test"}, clear=True)
+    @patch("backend.grouping_strategies._gemini")
+    def test_invalid_response_is_retried_with_feedback(self, gemini):
+        gemini.side_effect = [
+            {"board_id": 1, "groups": [], "unclassified_idea_ids": [2]},
+            VALID,
+        ]
+        result = analyze_with_fallback(REQUEST, self.local)
+        self.assertEqual(result, VALID)
+        self.assertEqual(result.provider, "gemini")
+        self.assertIn("validation_feedback", gemini.call_args_list[1].args[0])
+
+    @patch.dict("os.environ", {"GEMINI_API_KEY": "test"}, clear=True)
+    @patch("backend.grouping_strategies._gemini")
+    def test_503_is_retried(self, gemini):
+        response = httpx.Response(503, request=httpx.Request("POST", "https://example.test"))
+        gemini.side_effect = [httpx.HTTPStatusError("unavailable", request=response.request, response=response), VALID]
+        self.assertEqual(analyze_with_fallback(REQUEST, self.local).provider, "gemini")
+        self.assertEqual(gemini.call_count, 2)
+
     @patch.dict("os.environ", {}, clear=True)
     def test_local_without_keys(self):
         self.assertEqual(analyze_with_fallback(REQUEST, self.local), LOCAL)

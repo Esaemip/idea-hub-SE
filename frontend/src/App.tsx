@@ -171,7 +171,7 @@ export default function App() {
         {analysisNotice && !analyzing && !analysisFailed ? (
           <div className="notice-banner info" role="status">
             <SparkIcon />
-            <span><strong>새로 묶인 메모가 없어요</strong><span>{analysisNotice}</span></span>
+            <span><strong>분류 결과</strong><span>{analysisNotice}</span></span>
             <button className="icon-button plain" type="button" aria-label="안내 닫기" onClick={dismissAnalysisNotice}><CloseIcon /></button>
           </div>
         ) : null}

@@ -30,8 +30,12 @@ export const analysisNoticeFor = (summary: AnalysisSummary | null): string | nul
   if (!summary) return null
   if (summary.targetCount === 0) return '새로 분류할 메모가 없어요. 메모를 더 적은 뒤 다시 눌러 주세요.'
   if (summary.unclassifiedCount === summary.targetCount) {
-    return '비슷한 메모를 찾지 못해 이번 메모는 모두 미분류로 두었어요. 비슷한 주제의 메모를 더 적고 다시 눌러 보세요.'
+    const method = summary.provider === 'gemini' ? 'Gemini' : summary.provider === 'groq' ? 'Groq' : summary.provider === 'local' ? '로컬 모델' : null
+    return (method ? method + '로 분석했어요. ' : '') + '비슷한 메모를 찾지 못해 이번 메모는 모두 미분류로 두었어요. 비슷한 주제의 메모를 더 적고 다시 눌러 보세요.'
   }
+  if (summary.provider === 'gemini') return 'Gemini로 분류했어요.'
+  if (summary.provider === 'groq') return 'Groq로 분류했어요.'
+  if (summary.provider === 'local') return '로컬 모델로 분류했어요.'
   return null
 }
 

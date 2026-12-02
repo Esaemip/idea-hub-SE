@@ -26,6 +26,7 @@ interface RemoteBoard {
 export interface AnalysisSummary {
   targetCount: number
   unclassifiedCount: number
+  provider?: 'gemini' | 'groq' | 'local'
 }
 
 export interface AnalysisOutcome {
@@ -37,8 +38,12 @@ export interface AnalysisOutcome {
 const readAnalysisSummary = (remote: unknown): AnalysisSummary | null => {
   const analysis = remote && typeof remote === 'object' ? (remote as { analysis?: unknown }).analysis : undefined
   if (!analysis || typeof analysis !== 'object') return null
-  const { target_count: targetCount, unclassified_count: unclassifiedCount } = analysis as Record<string, unknown>
-  return isInteger(targetCount) && isInteger(unclassifiedCount) ? { targetCount, unclassifiedCount } : null
+  const { target_count: targetCount, unclassified_count: unclassifiedCount, provider } = analysis as Record<string, unknown>
+  if (!isInteger(targetCount) || !isInteger(unclassifiedCount)) return null
+  if (provider === 'gemini' || provider === 'groq' || provider === 'local') {
+    return { targetCount, unclassifiedCount, provider }
+  }
+  return { targetCount, unclassifiedCount }
 }
 
 const palette = ['#2f6feb', '#8b3fd9', '#0e9468', '#e8620f', '#d6336c', '#7a5c00']
