@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { boardReducer, createGroup, createIdea, getGroupColor, mergeRemoteBoard } from '../domain/board'
 import { ApiError, createApiClient, type AnalysisSummary, type ApiClient } from '../services/api'
-import { loadBoard, loadServerBoardCache, saveBoard } from '../services/storage'
-import type { Idea, SyncState } from '../types'
+import { boardScope, loadSelectedBoard, saveBoard } from '../services/storage'
+import type { Board, Idea, SyncState } from '../types'
 
 export type BoardLoadState = 'loading' | 'ready' | 'offline' | 'notfound'
 
@@ -10,7 +10,8 @@ const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim() as string | undefin
 const configuredBoardId = Number(import.meta.env.VITE_BOARD_ID)
 const hasRemoteConfiguration = Boolean(apiBaseUrl && Number.isInteger(configuredBoardId) && configuredBoardId > 0)
 
-const makeClient = (): ApiClient | null => hasRemoteConfiguration ? createApiClient(apiBaseUrl as string, configuredBoardId) : null
+export const scope = boardScope(hasRemoteConfiguration ? apiBaseUrl : undefined)
+export const initialBoard = () => loadSelectedBoard(scope, hasRemoteConfiguration ? configuredBoardId : undefined)
 
 interface RemoteTaskMessages {
   pending: string
@@ -35,13 +36,14 @@ export const analysisNoticeFor = (summary: AnalysisSummary | null): string | nul
   return null
 }
 
-export const useIdeaBoard = () => {
-  const [board, dispatch] = useReducer(boardReducer, undefined, () => hasRemoteConfiguration ? loadServerBoardCache(configuredBoardId) : loadBoard())
+export const useIdeaBoard = (selected?: Board) => {
+  const [board, dispatch] = useReducer(boardReducer, selected, (initial) => initial ?? initialBoard())
   const [syncState, setSyncState] = useState<SyncState>('local')
   const [analyzing, setAnalyzing] = useState(false)
   const [analysisNotice, setAnalysisNotice] = useState<string | null>(null)
   const [syncMessage, setSyncMessage] = useState(hasRemoteConfiguration ? '서버 연결이 설정됐습니다. 필요할 때 최신 데이터를 불러오세요.' : '이 브라우저에 자동 저장됩니다.')
-  const client = useMemo(() => makeClient(), [])
+  const serverId = board.serverId
+  const client = useMemo(() => apiBaseUrl && serverId ? createApiClient(apiBaseUrl, serverId) : null, [serverId])
   const pendingIdeaCreates = useRef(new Map<string, Promise<number>>())
   const syncBatch = useRef({ active: 0, failed: false, errorMessage: '' })
   const boardRef = useRef(board)
@@ -57,7 +59,7 @@ export const useIdeaBoard = () => {
 
   useEffect(() => {
     try {
-      saveBoard(board)
+      saveBoard(board, scope)
     } catch {
       const messageTimer = window.setTimeout(() => {
         setSyncState('error')
@@ -291,5 +293,5 @@ export const useIdeaBoard = () => {
 
   const dismissAnalysisNotice = useCallback(() => setAnalysisNotice(null), [])
 
-  return { board, syncState, syncMessage, remoteEnabled: Boolean(client), analyzing, analysisNotice, dismissAnalysisNotice, addIdeas, updateIdea, deleteIdea, toggleFavorite, moveIdea, addGroup, renameGroup, analyzeBoard, reloadRemote, openBoard }
+  return { board, client, syncState, syncMessage, remoteEnabled: Boolean(client), analyzing, analysisNotice, dismissAnalysisNotice, addIdeas, updateIdea, deleteIdea, toggleFavorite, moveIdea, addGroup, renameGroup, analyzeBoard, reloadRemote, openBoard }
 }

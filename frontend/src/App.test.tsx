@@ -27,6 +27,30 @@ const renderApp = async () => {
   return render(<App />)
 }
 
+describe('creating memo boards', () => {
+  it('keeps legacy memos separate and restores the selected board on reload', async () => {
+    const user = userEvent.setup()
+    const original = createStarterBoard()
+    localStorage.setItem('idea-hub.board.v1', JSON.stringify(original))
+    const app = await renderApp()
+    await user.click(screen.getByRole('button', { name: '새로운 메모 보드 만들기' }))
+    await user.click(screen.getByRole('button', { name: '만들기', exact: true }))
+    expect(screen.getByRole('alert')).toHaveTextContent('보드 이름을 입력해 주세요.')
+    await user.type(screen.getByLabelText('보드 이름'), '팀 회의{Enter}')
+    expect(screen.getByRole('main', { name: '팀 회의 보드' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: original.ideas[0].text })).toBeNull()
+    await user.type(screen.getByLabelText('새 메모'), '다음 회의 안건{Enter}')
+    await user.click(screen.getByRole('button', { name: /새로운 아이디어 보드/ }))
+    expect(note(original.ideas[0].text)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '다음 회의 안건' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: /팀 회의/ }))
+    app.unmount()
+    await renderApp()
+    expect(screen.getByRole('main', { name: '팀 회의 보드' })).toBeInTheDocument()
+    expect(note('다음 회의 안건')).toBeInTheDocument()
+  })
+})
+
 describe('writing on the canvas', () => {
   it('opens an empty board with a focused draft and pastes notes with Enter', async () => {
     const user = userEvent.setup()
