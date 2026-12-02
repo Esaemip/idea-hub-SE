@@ -43,7 +43,6 @@
 .workspace-main section { max-width:720px; margin:18px 0; padding:22px 24px; border:1px solid #e6e6ea; border-radius:16px; background:white; }
 .workspace-main h2, .team-dialog h2 { margin:0 0 14px; font-size:18px; }
 .workspace-main .button { justify-self: start; margin-right:6px; }
-.workspace-main .board-filter { max-width:400px; margin:24px 0; }
 .board-catalog { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:16px; }
 .board-catalog article { display:grid; gap:12px; border:1px solid #e1e1e6; border-radius:16px; padding:20px; background:white; }
 .board-catalog button { border:0; background:transparent; cursor:pointer; padding:4px; font:inherit; }
@@ -59,7 +58,6 @@
 .workspace-heading { margin-bottom: 24px; }
 .workspace-heading h1 { margin-right: auto; }
 .workspace-heading small { color: #666875; font: 600 14px system-ui; }
-.workspace-heading .board-filter { margin: 0; max-width: 260px; }
 .workspace-heading .button, .workspace-main section .primary { background: #111118; color: white; }
 .board-catalog { grid-template-columns: repeat(auto-fill,minmax(210px,1fr)); }
 .board-catalog article { position: relative; padding: 0 0 14px; }

@@ -42,6 +42,11 @@ describe('creating memo boards', () => {
     expect(screen.queryByRole('button', { name: original.ideas[0].text })).toBeNull()
     expect(screen.getByLabelText('빠른 메모')).toHaveValue('')
     await user.type(screen.getByLabelText('빠른 메모'), '다음 회의 안건{Enter}')
+    const boardSearch = screen.getByRole('searchbox', { name: '보드 검색' })
+    await user.type(boardSearch, '없는 보드')
+    expect(screen.getByText('일치하는 보드가 없어요.')).toBeVisible()
+    await user.clear(boardSearch)
+    await user.type(boardSearch, '새로운')
     await user.click(screen.getByRole('button', { name: /새로운 아이디어 보드/ }))
     expect(note(original.ideas[0].text)).toBeInTheDocument()
     expect(screen.getByLabelText('빠른 메모')).toHaveValue('작성 중인 생각')
@@ -105,8 +110,8 @@ describe('writing on the canvas', () => {
     expect(note('메인 화면은 더 심플하게')).toBeInTheDocument()
 
     await user.click(note('메인 화면은 더 심플하게'))
-    await user.click(within(screen.getByRole('toolbar', { name: '선택한 메모 도구' })).getByRole('button', { name: '표시' }))
-    expect(screen.getByTitle('표시한 메모')).toBeInTheDocument()
+    await user.click(within(screen.getByRole('toolbar', { name: '선택한 메모 도구' })).getByRole('button', { name: '즐겨찾기 추가' }))
+    expect(screen.getByTitle('즐겨찾는 메모')).toBeInTheDocument()
 
     // The note stays selected after marking, so the same toolbar can delete it.
     await user.click(within(screen.getByRole('toolbar', { name: '선택한 메모 도구' })).getByRole('button', { name: '삭제' }))
@@ -176,7 +181,7 @@ describe('topic rows', () => {
     await user.click(note('발표 전에 사용자 흐름 점검하기'))
     await user.click(within(screen.getByRole('toolbar', { name: '선택한 메모 도구' })).getByRole('button', { name: '화면 디자인' }))
     expect(screen.queryByRole('heading', { name: '미분류' })).not.toBeInTheDocument()
-    expect(within(note('발표 전에 사용자 흐름 점검하기')).getByText('고정')).toBeInTheDocument()
+    expect(within(note('발표 전에 사용자 흐름 점검하기')).queryByText('고정')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '화면 디자인 접기' }))
     expect(note('메인 화면은 심플하게')).toBeDisabled()

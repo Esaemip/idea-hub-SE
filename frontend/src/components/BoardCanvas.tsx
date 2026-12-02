@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type Ref, type ReactNode } from 'react'
 import { MAX_GROUP_NAME_LENGTH, MAX_IDEA_LENGTH, hasVisibleText, validateGroupName } from '../domain/board'
 import {
   NOTE_WIDTH, ROW_NOTE_HEIGHT, ROW_NOTE_WIDTH, UNCLASSIFIED_THEME, WORLD_WIDTH, YELLOW_PAPER,
@@ -13,7 +13,10 @@ import { isComposing } from '../domain/keyboard'
 import { StickyNote, type NoteBox } from './StickyNote'
 import type { CanvasTool } from './ToolPanel'
 
+export interface BoardCanvasHandle { revealFavorite: (id: string) => void }
+
 interface BoardCanvasProps {
+  ref?: Ref<BoardCanvasHandle>
   draftKey: string
   view: BoardView
   ideas: Idea[]
@@ -54,7 +57,7 @@ const UNCLASSIFIED_KEY = '__unclassified__'
 const groupKey = (groupId: string | null) => groupId ?? UNCLASSIFIED_KEY
 
 export function BoardCanvas(props: BoardCanvasProps) {
-  const { view, ideas, groups, classified, savedPositions, zoom, tool, hits, locked } = props
+  const { ref, onAddGroup, view, ideas, groups, classified, savedPositions, zoom, tool, hits, locked } = props
   const WORLD_TOP = props.topOffset
   const isCards = view === 'cards'
   const draftKey = 'idea-hub.draft.' + props.draftKey
@@ -330,10 +333,12 @@ export function BoardCanvas(props: BoardCanvasProps) {
       }
       toolbar = (
         <div className="selection-toolbar" role="toolbar" aria-label="선택한 메모 도구" style={{ left, top }}>
+          <button type="button" aria-pressed={selected.favorite} onClick={() => props.onFavorite(selected.id)}>
+            {selected.favorite ? '즐겨찾기 해제' : '즐겨찾기 추가'}
+          </button>
           {isCards ? (
             <>
               <button type="button" onClick={() => startEdit(selected)}>편집</button>
-              <button type="button" onClick={() => props.onFavorite(selected.id)}>{selected.favorite ? '표시 해제' : '표시'}</button>
               <button type="button" onClick={() => void removeSelected(selected)}>삭제</button>
             </>
           ) : (
@@ -360,6 +365,22 @@ export function BoardCanvas(props: BoardCanvasProps) {
   const lastY = last ? WORLD_TOP + camera.y + last.y * zoom : 0
   const composerRef = useRef<HTMLFormElement>(null)
   const [composerHeight, setComposerHeight] = useState(112)
+  useImperativeHandle(ref, () => ({
+    revealFavorite(id) {
+      const box = notes.get(id)
+      if (!box || locked) return
+      setShownView('cards')
+      setEditing(null)
+      setSelectedId(id)
+      setCamera({
+        x: (viewport.width - NOTE_WIDTH * zoom) / 2 - WORLD_LEFT - box.x * zoom,
+        y: (viewport.height - WORLD_TOP - composerHeight - box.h * zoom) / 2 - box.y * zoom,
+      })
+      requestAnimationFrame(() => {
+        worldRef.current?.querySelector<HTMLButtonElement>(`[data-idea-id="${CSS.escape(id)}"] .note-text`)?.focus({ preventScroll: true })
+      })
+    },
+  }))
   const composerVisible = isCards || Boolean(editing)
   useLayoutEffect(() => {
     const form = composerRef.current
@@ -385,7 +406,15 @@ export function BoardCanvas(props: BoardCanvasProps) {
 
   return (
     <>
-    <div className={isCards ? 'canvas-scroll free-board' : 'canvas-scroll'} ref={scrollRef}>
+    <div className={isCards ? 'canvas-scroll free-board' : 'canvas-scroll'} ref={scrollRef}
+      onKeyDown={event => {
+        if (event.key !== 'Delete' || event.repeat || isComposing(event) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !selected || locked || editingId) return
+        const target = event.target as HTMLElement
+        const focusedId = target.closest<HTMLElement>('[data-idea-id]')?.dataset.ideaId
+        if (focusedId !== selected.id && !target.closest('.selection-toolbar')) return
+        event.preventDefault()
+        void removeSelected(selected)
+      }}>
       <div className="canvas-stage" style={isCards ? { width: '100%', height: '100%', cursor, backgroundPosition: `${camera.x}px ${camera.y}px` } : { width: Math.round(WORLD_WIDTH * zoom) + 48, height: Math.round(worldHeight * zoom) + WORLD_TOP + 90 }}
         onPointerDown={isCards ? onWorldPointerDown : undefined} onPointerMove={isCards ? onWorldPointerMove : undefined}
         onPointerUp={isCards ? onWorldPointerUp : undefined} onPointerCancel={isCards ? onWorldPointerUp : undefined}
@@ -442,7 +471,7 @@ export function BoardCanvas(props: BoardCanvasProps) {
           }) : null}
 
           {!isCards && !locked ? (
-            <div className="topic-add" style={{ top: rows.bottom }}><AddGroupForm onAdd={props.onAddGroup} /></div>
+            <div className="topic-add" style={{ top: rows.bottom }}><AddGroupForm onAdd={onAddGroup} /></div>
           ) : null}
 
           {ideas.map((idea) => {
@@ -466,7 +495,6 @@ export function BoardCanvas(props: BoardCanvasProps) {
                 swapTarget={isCards && dragged?.swapId === idea.id}
                 highlighted={Boolean(hits?.has(idea.id))}
                 dimmed={Boolean(hits && !hits.has(idea.id))}
-                pinned={!isCards && idea.assignmentIsManual && idea.groupId !== null}
                 locked={locked}
                 draggable={!isCards}
                 onActivate={activate}

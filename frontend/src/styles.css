@@ -173,7 +173,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .sticky-note.row .note-text { padding: 28px 16px 14px 18px; font-size: 16px; }
 textarea.note-text { display: block; white-space: pre-wrap; outline: none; cursor: text; }
 .note-body { flex: 1; min-width: 0; max-height: 100%; overflow: hidden; }
-.note-badge { flex: none; padding: 1px 7px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 700; }
 
 .topic-box { position: absolute; left: 40px; width: 1268px; border: 1.5px solid; border-radius: 18px; pointer-events: none; transition: top .6s cubic-bezier(.2,.8,.2,1), height .6s cubic-bezier(.2,.8,.2,1), opacity .4s; }
 .topic-empty { position: absolute; left: 24px; top: 50%; transform: translateY(-50%); font-size: 16px; color: #8a8d97; }
@@ -257,3 +256,13 @@ textarea.note-text { display: block; white-space: pre-wrap; outline: none; curso
 .sidebar-current, .board-entry { flex-shrink: 0; }
 .board-entry span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .board-entry small { margin-left: auto; color: var(--soft); }
+
+.sidebar-board-search { display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin: 6px 0; border: 1px solid var(--line, #dcdce2); border-radius: 9px; background: white; }
+.sidebar-board-search:focus-within { outline: 2px solid #7392b4; }
+.sidebar-board-search svg { flex: none; }
+.sidebar-board-search input { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; font: inherit; font-size: 13px; }
+.sidebar-board-search input:focus-visible { outline: none; }
+.sidebar-results { display: grid; gap: 2px; max-height: 22vh; overflow: auto; padding-left: 8px; }
+.sidebar-results button { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.sidebar-results > span { padding: 6px; color: var(--muted); font-size: 12px; }
+.sidebar-recent { min-height: 0; overflow: auto; }

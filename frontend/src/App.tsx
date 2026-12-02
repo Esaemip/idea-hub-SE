@@ -1,5 +1,5 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
-import { BoardCanvas } from './components/BoardCanvas'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { BoardCanvas, type BoardCanvasHandle } from './components/BoardCanvas'
 import { BoardTopBar, type BoardView } from './components/BoardTopBar'
 import { BulkInputDialog } from './components/BulkInputDialog'
 import { AlertIcon, CloseIcon, MissingIcon, OfflineIcon, SearchIcon, SparkIcon } from './components/Icons'
@@ -15,7 +15,7 @@ import type { AnalysisStage } from './services/api'
 
 const hintFor = (view: BoardView, tool: CanvasTool) => {
   if (tool === 'hand') return '드래그해서 보드를 움직여요 · 다른 도구를 고르면 꺼져요'
-  if (tool === 'mark') return '표시할 메모를 누르세요 · 다시 누르면 해제'
+  if (tool === 'mark') return '즐겨찾기에 추가할 메모를 누르세요 · 다시 누르면 해제'
   return view === 'cards'
     ? '빈 곳을 끌어 보드 이동 · 메모지를 끌어 위치 변경'
     : '메모를 누르면 다른 주제로 옮길 수 있어요 · 주제 이름을 누르면 접고 펼쳐요'
@@ -98,6 +98,12 @@ function BoardScreen({ selected, onSelect, scope, ownedBoards, profileName, onLo
   }, [])
   const [sidebarOpen, setSidebarOpen] = useState(!narrow)
   const [toolsOpen, setToolsOpen] = useState(!narrow)
+  const canvasRef = useRef<BoardCanvasHandle>(null)
+  useEffect(() => {
+    if (!analysisNotice || analyzing) return
+    const timer = window.setTimeout(dismissAnalysisNotice, 5000)
+    return () => window.clearTimeout(timer)
+  }, [analysisNotice, analyzing, dismissAnalysisNotice])
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [bulkOpen, setBulkOpen] = useState(false)
@@ -176,13 +182,18 @@ function BoardScreen({ selected, onSelect, scope, ownedBoards, profileName, onLo
           pendingMessage={syncState === 'syncing' && loadState === 'ready' && !analyzing ? syncMessage : null}
           locked={analyzing}
           onHide={() => setSidebarOpen(false)}
-          onOpenSearch={() => setSearchOpen(true)}
+          favorites={board.ideas.filter(idea => idea.favorite)}
+          onOpenFavorite={id => {
+            setView('cards')
+            setTool('select')
+            canvasRef.current?.revealFavorite(id)
+          }}
           onOpenBulk={() => setBulkOpen(true)}
         />
       ) : null}
       <main className="board-area" aria-label={`${board.title} 보드`}>
         {loadState === 'ready' ? (
-          <BoardCanvas
+          <BoardCanvas ref={canvasRef}
             draftKey={scope + "/" + boardKey}
             view={view}
             ideas={board.ideas}

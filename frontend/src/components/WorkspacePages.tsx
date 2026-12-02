@@ -1,7 +1,8 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { accountRequest, messageFor, type BoardSummary, type Workspace } from '../services/accounts'
 import { PasswordField } from './AuthForm'
-import { LogoMark, PlusIcon, SearchIcon } from './Icons'
+import { BoardSearch } from './BoardSearch'
+import { LogoMark, PlusIcon } from './Icons'
 
 type ChangeBoard = { mode: 'create' } | { mode: 'rename' | 'delete'; board: BoardSummary }
 
@@ -23,9 +24,8 @@ export function WorkspacePages({ workspace, settings, openBoard, refresh, logout
   const [action,setAction] = useState<'delete'|'recovery-code'|null>(null)
   const [notice,setNotice] = useState('')
   const [code,setCode] = useState('')
-  const search = useRef<HTMLInputElement>(null)
   const {user,boards} = workspace
-  const items = boards.filter(board=>board.title.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
+  const items = boards.filter(board=>board.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   function begin(change: ChangeBoard) { setChange(change); setError('') }
   async function save(event: FormEvent<HTMLFormElement>, task: (data: FormData)=>Promise<void>) {
     event.preventDefault()
@@ -36,11 +36,14 @@ export function WorkspacePages({ workspace, settings, openBoard, refresh, logout
     catch(failure) { setError(messageFor(failure)) } finally { setBusy(false) }
   }
   function failure() { return error && <div role="alert">{error}</div> }
-  return <div className="workspace-pages"><aside className="workspace-sidebar">
+  return <div className="workspace-pages"><aside className="workspace-sidebar" aria-label="메뉴">
     <a href="/" className="account-brand brand-home" aria-label="Idea Hub 홈"><LogoMark/> Idea Hub</a>
     <button onClick={()=>begin({mode:'create'})}><PlusIcon/>새로운 메모 보드 만들기</button>
     <a href="#boards" aria-current={!settings ? 'page':undefined}>내 보드</a>
-    {!settings && <button onClick={()=>search.current?.focus()}><SearchIcon/>검색</button>}
+    <BoardSearch value={query} onChange={setQuery} />
+    {settings && query.trim() && <div className="sidebar-results">{items.length ? items.map(board =>
+      <button key={board.id} disabled={busy} onClick={()=>openBoard(board.id)}>{board.title}</button>
+    ) : <span>일치하는 보드가 없어요.</span>}</div>}
     <a href="#account" aria-current={settings ? 'page':undefined}>계정 설정</a>
     <span className="profile-name">{user.name}</span>
     <button disabled={busy} onClick={()=>void logout().catch(f=>setError(messageFor(f)))}>로그아웃</button>
@@ -64,7 +67,6 @@ export function WorkspacePages({ workspace, settings, openBoard, refresh, logout
       <section><h2>회원 탈퇴</h2>
       <button className="button secondary danger" onClick={()=>{setError('');setAction('delete')}}>탈퇴하기</button></section>
     </> : <><div className="workspace-heading"><h1>내 보드 <small>{boards.length}개</small></h1>
-      <input className="board-filter" ref={search} type="search" placeholder="보드 이름으로 찾기" aria-label="보드 검색" value={query} onChange={e=>setQuery(e.target.value)} />
       <button className="button primary" onClick={()=>begin({mode:'create'})}><PlusIcon/>새 보드</button></div>
       {!change && failure()}
       <div className="board-catalog">{items.map(board=><article key={board.id}>

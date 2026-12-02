@@ -73,6 +73,34 @@ test('keeps routine saves quiet and shows feedback for a delayed or failed save'
   await expect(note(page, '연결이 끊겼을 때 쓴 메모')).toBeVisible()
 })
 
+test('reopens a favorite and deletes only the selected memo on Delete', async ({ page, isMobile }) => {
+  const api = await fakeApi(page)
+  await page.reload()
+  await quick(page).fill('즐겨찾을 아이디어')
+  await quick(page).press('Enter')
+  const card = page.getByRole('region', { name: '메모 캔버스' }).getByRole('button', { name: '즐겨찾을 아이디어' })
+  await card.click()
+  await toolbar(page).getByRole('button', { name: '즐겨찾기 추가' }).click()
+  await page.reload()
+  if (isMobile) await page.getByRole('button', { name: '메뉴 보기' }).click()
+  const menu = page.getByRole('complementary', { name: '메뉴' })
+  await menu.getByRole('button', { name: /즐겨찾기/ }).click()
+  await menu.getByRole('group', { name: '즐겨찾는 메모' }).getByRole('button', { name: '즐겨찾을 아이디어' }).click()
+  await expect(card).toHaveAttribute('aria-pressed', 'true')
+  await quick(page).fill('AB')
+  await quick(page).press('Home')
+  await quick(page).press('Delete')
+  await expect(quick(page)).toHaveValue('B')
+  expect(api.state.ideas).toHaveLength(1)
+  page.once('dialog', dialog => dialog.dismiss())
+  await card.press('Delete')
+  await expect(card).toBeVisible()
+  page.once('dialog', dialog => dialog.accept())
+  await card.press('Delete')
+  await expect.poll(() => api.state.ideas.length).toBe(0)
+  await expect(menu.getByText('즐겨찾는 메모가 없어요.')).toBeVisible()
+})
+
 test('double-clicking the canvas leaves the fixed composer draft intact', async ({ page }) => {
   const api = await fakeApi(page)
   await page.reload()
@@ -242,7 +270,7 @@ test('classify, rename a topic, move cards and keep the changes after a reload',
   await page.reload()
   await page.getByRole('tab', { name: '분류' }).click()
   await expect(page.getByRole('heading', { name: '화면 UI' })).toBeVisible()
-  await expect(note(page, '발표 날짜 확인').getByText('고정')).toBeVisible()
+  await expect(note(page, '발표 날짜 확인').getByText('고정')).toHaveCount(0)
   const screenGroup = api.state.groups.find((group) => group.name === '화면 UI')!
   expect(screenGroup.name_is_manual).toBe(true)
   expect(api.state.ideas.find((idea) => idea.text === '발표 날짜 확인')).toMatchObject({ group_id: screenGroup.id, assignment_is_manual: true })
@@ -250,6 +278,32 @@ test('classify, rename a topic, move cards and keep the changes after a reload',
     expect.objectContaining({ method: 'POST', path: '/boards/1/analyze', body: {} }),
     expect.objectContaining({ method: 'PATCH', path: `/boards/1/groups/${screenGroup.id}`, body: { name: '화면 UI' } }),
   ]))
+})
+
+test('dismisses analysis results with X or five seconds after a new result', async ({ page }) => {
+  const api = await fakeApi(page)
+  await page.reload()
+  await quick(page).fill('분류 알림 검증')
+  await quick(page).press('Enter')
+  await expect.poll(() => api.state.ideas.length).toBe(1)
+  await page.route('**/boards/1/analyze', route => route.fulfill({ json: {
+    id: 1, title: api.state.title, updated_at: new Date().toISOString(), ideas: api.state.ideas, groups: [],
+    analysis: { provider: 'gemini', target_count: 1, unclassified_count: 1 },
+  } }))
+  await page.clock.install()
+  const classify = page.getByRole('button', { name: '분류하기' })
+  const notice = page.getByRole('status').filter({ hasText: '분류 결과' })
+  await classify.click()
+  await expect(notice).toBeVisible()
+  await page.clock.fastForward(3000)
+  await notice.getByRole('button', { name: '안내 닫기' }).click()
+  await expect(notice).toHaveCount(0)
+  await classify.click()
+  await expect(notice).toBeVisible()
+  await page.clock.fastForward(4000)
+  await expect(notice).toBeVisible()
+  await page.clock.fastForward(1000)
+  await expect(notice).toHaveCount(0)
 })
 
 test('a failed analysis keeps the board and offers a retry', async ({ page }) => {

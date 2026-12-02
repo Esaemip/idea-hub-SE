@@ -13,7 +13,7 @@ interface ToolPanelProps {
 const TOOLS: Array<{ key: CanvasTool; label: string; icon: ReactNode }> = [
   { key: 'select', label: '선택', icon: <CursorIcon /> },
   { key: 'hand', label: '이동', icon: <HandIcon /> },
-  { key: 'mark', label: '표시', icon: <StarIcon /> },
+  { key: 'mark', label: '즐겨찾기', icon: <StarIcon /> },
 ]
 
 /** Right-side tools from the design. The pen tool is left out: the API has no place to store strokes. */

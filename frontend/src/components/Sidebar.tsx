@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { hasVisibleText } from '../domain/board'
-import type { Board } from '../types'
-import { LogoMark, NoteIcon, PanelIcon, PlusIcon, SearchIcon, StackIcon } from './Icons'
+import { BoardSearch } from './BoardSearch'
+import type { Board, Idea } from '../types'
+import { LogoMark, NoteIcon, PanelIcon, PlusIcon, StarIcon, StackIcon } from './Icons'
 
 interface SidebarProps {
   profileName?: string
@@ -16,7 +17,8 @@ interface SidebarProps {
   pendingMessage: string | null
   locked: boolean
   onHide: () => void
-  onOpenSearch: () => void
+  favorites: Idea[]
+  onOpenFavorite: (id: string) => void
   onOpenBulk: () => void
 }
 
@@ -29,7 +31,12 @@ function PendingStatus({ message }: { message: string }) {
   return visible ? <span className="sidebar-pending" role="status">{message}</span> : null
 }
 
-export function Sidebar({ profileName, onLogout, previousBoards, onCreate, onSwitch, navigationError, boardTitle, ideaCount, syncing, pendingMessage, locked, onHide, onOpenSearch, onOpenBulk }: SidebarProps) {
+export function Sidebar({ profileName, onLogout, previousBoards, onCreate, onSwitch, navigationError, boardTitle, ideaCount, syncing, pendingMessage, locked, onHide, favorites, onOpenFavorite, onOpenBulk }: SidebarProps) {
+  const [query, setQuery] = useState('')
+  const [favoritesOpen, setFavoritesOpen] = useState(false)
+  const search = query.trim().toLocaleLowerCase('ko-KR')
+  const matches = (name: string) => name.toLocaleLowerCase('ko-KR').includes(search)
+  const matchedBoards = previousBoards.filter(item => matches(item.title))
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState('')
   const [error, setError] = useState('')
@@ -80,15 +87,23 @@ export function Sidebar({ profileName, onLogout, previousBoards, onCreate, onSwi
         </form>}
         {onLogout && <a className="sidebar-link" href="#boards">내 보드</a>}
         {onLogout && <a className="sidebar-link" href="#account">계정 설정</a>}
-        <button type="button" className="sidebar-link" onClick={onOpenSearch}><SearchIcon />검색</button>
+        <button type="button" className="sidebar-link" aria-expanded={favoritesOpen} onClick={() => setFavoritesOpen(!favoritesOpen)}>
+          <StarIcon />즐겨찾기 <small>{favorites.length}</small>
+        </button>
+        {favoritesOpen && <div className="sidebar-results" role="group" aria-label="즐겨찾는 메모">
+          {favorites.length ? favorites.map(idea => <button key={idea.id} type="button" className="sidebar-link" title={idea.text}
+            disabled={busy} onClick={() => onOpenFavorite(idea.id)}>{idea.text}</button>) : <span>즐겨찾는 메모가 없어요.</span>}
+        </div>}
         <button type="button" className="sidebar-link" disabled={locked} onClick={onOpenBulk}><StackIcon />여러 개 입력</button>
       </nav>
       <div className="sidebar-recent">
-        <span className="sidebar-caption">최근 항목</span>
-        <span className="sidebar-current" aria-current="page" title={boardTitle}><NoteIcon /><span>{boardTitle}</span><small aria-label={`메모 ${ideaCount}개`}>{ideaCount}</small></span>
-        {previousBoards.map(item => <button key={item.id} type="button" className="sidebar-link board-entry" disabled={busy} onClick={() => onSwitch(item.id)}>
+        <BoardSearch value={query} onChange={setQuery} />
+        <span className="sidebar-caption">{search ? '검색 결과' : '최근 항목'}</span>
+        {matches(boardTitle) && <span className="sidebar-current" aria-current="page" title={boardTitle}><NoteIcon /><span>{boardTitle}</span><small aria-label={`메모 ${ideaCount}개`}>{ideaCount}</small></span>}
+        {matchedBoards.map(item => <button key={item.id} type="button" className="sidebar-link board-entry" disabled={busy} onClick={() => onSwitch(item.id)}>
           <span>{item.title}</span><small>{item.ideas.length}</small>
         </button>)}
+        {!matches(boardTitle) && !matchedBoards.length && <span className="sidebar-caption">일치하는 보드가 없어요.</span>}
         {navigationError && <span className="field-error" role="alert">{navigationError}</span>}
       </div>
       <span className="sidebar-spacer" />
