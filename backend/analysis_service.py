@@ -84,6 +84,7 @@ def run_analysis(database_path, board_id, analyzer):
     with closing(connect(database_path)) as connection:
         connection.execute('BEGIN IMMEDIATE')
         groups, ideas = _snapshot(connection, board_id)
+        board_title = connection.execute('SELECT title FROM boards WHERE id = ?', (board_id,)).fetchone()['title']
         targets = [idea['idea_id'] for idea in ideas
                    if idea['analyzed_at'] is None and not idea['assignment_is_manual']]
         if not targets:
@@ -96,6 +97,7 @@ def run_analysis(database_path, board_id, analyzer):
 
     request = {
         'board_id': board_id,
+        'board_title': board_title,
         'target_idea_ids': targets.copy(),
         'groups': [dict(group, name_is_manual=bool(group['name_is_manual'])) for group in groups],
         'ideas': [{**{k: v for k, v in idea.items() if k != 'analyzed_at'},
@@ -107,7 +109,8 @@ def run_analysis(database_path, board_id, analyzer):
         with closing(connect(database_path)) as connection:
             try:
                 connection.execute('BEGIN IMMEDIATE')
-                if _snapshot(connection, board_id) != (groups, ideas):
+                if (_snapshot(connection, board_id) != (groups, ideas)
+                        or connection.execute('SELECT title FROM boards WHERE id = ?', (board_id,)).fetchone()['title'] != board_title):
                     raise StaleAnalysis('분석 중 보드가 변경되었습니다. 다시 분석해 주세요')
                 for proposal in result['groups']:
                     group_id = proposal['group_id']

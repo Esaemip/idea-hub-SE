@@ -62,3 +62,17 @@ python -m unittest discover -s backend/tests -v
 분석 대상이 있으면 시작할 때 `running`을 기록합니다. 분석 결과 저장과 `completed` 갱신은 같은 트랜잭션으로 처리합니다. 분석 오류·잘못된 결과·동시 수정으로 실패하면 보드 변경을 취소하고 별도 트랜잭션에서 `failed`와 오류 분류를 기록합니다. 오류 메시지에는 카드 본문이나 상세 경로를 저장하지 않습니다. 분석 대상이 없거나 존재하지 않는 보드에는 이력을 만들지 않습니다. 보드를 삭제하면 이력도 삭제됩니다.
 
 서버가 분석 도중 강제 종료되면 해당 이력이 `running`으로 남을 수 있으며, 자동 복구 기능은 아직 없습니다. 사용자에게 보여주는 이력 화면과 API는 포함하지 않습니다.
+
+
+## 외부 AI 분석 설정
+
+분석 요청 시 `GEMINI_API_KEY`와 `GROQ_API_KEY`가 설정되어 있으면 Gemini, Groq, 로컬 모델 순서로 시도합니다. 각 공급자의 무료 플랜을 사용하고 유료 결제를 활성화하지 마세요. 제공자의 요금제와 사용 한도는 계정에서 직접 확인해야 합니다.
+
+PowerShell에서 서버 실행 전에 사용자 환경 변수를 현재 프로세스로 가져올 수 있습니다.
+
+```powershell
+$env:GEMINI_API_KEY = [Environment]::GetEnvironmentVariable('GEMINI_API_KEY', 'User')
+$env:GROQ_API_KEY = [Environment]::GetEnvironmentVariable('GROQ_API_KEY', 'User')
+```
+
+보드 제목, 아이디어와 그룹 정보가 외부 공급자에 전송됩니다. 키가 없거나 공급자의 응답이 계약에 맞지 않으면 다음 전략을 시도합니다. 모든 외부 전략이 실패하면 기존 로컬 모델을 사용합니다. 키를 저장소나 로그에 기록하지 마세요.

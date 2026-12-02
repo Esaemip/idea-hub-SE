@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, StrictInt, field_validator
 
 from backend.database import DEFAULT_DATABASE, connect, initialize_database
 from backend.analysis_service import StaleAnalysis, run_analysis
+from backend.grouping_strategies import analyze_with_fallback
 from ai.embeddings import ModelUnavailable, load_model, model_status
 from ai.grouping import propose_idea_groups
 
@@ -168,7 +169,7 @@ def create_app(database_path: str | Path = DEFAULT_DATABASE, *, preload_model: b
         with closing(connect(database_path)) as db:
             get_board(db, board_id)
         try:
-            analysis = run_analysis(database_path, board_id, lambda request: propose_idea_groups(**request))
+            analysis = run_analysis(database_path, board_id, lambda request: analyze_with_fallback(request, propose_idea_groups))
         except StaleAnalysis as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except ModelUnavailable as exc:
