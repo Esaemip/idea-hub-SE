@@ -42,7 +42,9 @@ export function WorkspacePages({ workspace, settings, openBoard, refresh, logout
     <a href="#boards" aria-current={!settings ? 'page':undefined}>내 보드</a>
     {!settings && <button onClick={()=>search.current?.focus()}><SearchIcon/>검색</button>}
     <a href="#account" aria-current={settings ? 'page':undefined}>계정 설정</a>
-    <span className="profile-name">{user.name}</span></aside>
+    <span className="profile-name">{user.name}</span>
+    <button disabled={busy} onClick={()=>void logout().catch(f=>setError(messageFor(f)))}>로그아웃</button>
+  </aside>
     <main className="workspace-main">{settings ? <>
       <h1>계정 설정</h1><p>이름, 비밀번호, 복구 코드를 관리해요.</p>
       {!change && !action && failure()}{notice && <p role="status">{notice}</p>}
@@ -59,7 +61,7 @@ export function WorkspacePages({ workspace, settings, openBoard, refresh, logout
       <section><h2>복구 코드</h2><p>새 코드를 발급하면 이전 코드는 만료돼요.</p>
       {code && <div className="recovery-output"><code>{code}</code></div>}
       <button className="button secondary" onClick={()=>{setError('');setAction('recovery-code')}}>새로 만들기</button></section>
-      <section><h2>로그아웃 · 탈퇴</h2><button className="button secondary" onClick={()=>void logout().catch(f=>setError(messageFor(f)))}>로그아웃</button>
+      <section><h2>회원 탈퇴</h2>
       <button className="button secondary danger" onClick={()=>{setError('');setAction('delete')}}>탈퇴하기</button></section>
     </> : <><div className="workspace-heading"><h1>내 보드 <small>{boards.length}개</small></h1>
       <input className="board-filter" ref={search} type="search" placeholder="보드 이름으로 찾기" aria-label="보드 검색" value={query} onChange={e=>setQuery(e.target.value)} />

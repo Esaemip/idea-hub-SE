@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import App from '../App'
 import { scope } from '../hooks/useIdeaBoard'
 import { ApiError } from '../services/api'
@@ -6,42 +6,65 @@ import { apiBase, accountRequest, messageFor, type Workspace } from '../services
 import { AuthForm } from './AuthForm'
 import { WorkspacePages } from './WorkspacePages'
 
+const LOGOUT_KEY = 'idea-hub.session.logout'
+
 export default function AccountGate() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const [loading, setLoading] = useState(Boolean(apiBase))
   const [route, setRoute] = useState(location.hash)
   const [error, setError] = useState('')
-  const refresh = useCallback(async () => { setWorkspace(await accountRequest<Workspace>('/auth/session')) }, [])
+  const sessionVersion = useRef(0)
+  const invalidateSessionReads = useCallback(() => { sessionVersion.current += 1 }, [])
+  const refresh = useCallback(async () => {
+    const version = ++sessionVersion.current
+    try {
+      const result = await accountRequest<Workspace>('/auth/session')
+      if (version === sessionVersion.current) { setWorkspace(result); setError('') }
+    } catch (failure) {
+      if (version !== sessionVersion.current) return
+      if (failure instanceof ApiError && failure.status === 401) setWorkspace(null)
+      else { setError(messageFor(failure)); throw failure }
+    } finally {
+      if (version === sessionVersion.current) setLoading(false)
+    }
+  }, [])
+  const clearSession = useCallback(() => {
+    invalidateSessionReads()
+    history.replaceState(null, '', location.pathname + location.search)
+    setRoute(''); setError(''); setWorkspace(null); setLoading(false)
+  }, [invalidateSessionReads])
   useEffect(() => {
     if (!apiBase) return
-    let active = true
-    let version = 0
-    async function load() {
-      const current = ++version
-      try {
-        const result=await accountRequest<Workspace>('/auth/session')
-        if(active && current === version){setWorkspace(result);setError('')}
-      } catch(failure) {
-        if(active && current === version) {
-          if(failure instanceof ApiError && failure.status===401)setWorkspace(null)
-          else setError(messageFor(failure))
-        }
-      } finally { if(active && current === version)setLoading(false) }
+    const load = () => { void refresh().catch(() => { /* refresh displays the error */ }) }
+    const navigate = () => { setRoute(location.hash); load() }
+    const expired = () => {
+      invalidateSessionReads()
+      setWorkspace(null); setLoading(false); setError('로그인 시간이 지났어요. 다시 로그인해 주세요.')
     }
-    void load()
-    const navigate = () => { setRoute(location.hash); void load() }
-    const expired = () => { version++; setWorkspace(null); setError('로그인 시간이 지났어요. 다시 로그인해 주세요.') }
-    window.addEventListener('hashchange',navigate)
+    const signedOutElsewhere = (event: StorageEvent) => { if (event.key === LOGOUT_KEY) clearSession() }
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) { setLoading(true); load() } }
+    load()
+    window.addEventListener('hashchange', navigate)
     window.addEventListener('session-expired', expired)
-    return () => { active=false; window.removeEventListener('hashchange',navigate); window.removeEventListener('session-expired',expired) }
-  }, [])
+    window.addEventListener('storage', signedOutElsewhere)
+    window.addEventListener('pageshow', restored)
+    return () => {
+      invalidateSessionReads()
+      window.removeEventListener('hashchange', navigate)
+      window.removeEventListener('session-expired', expired)
+      window.removeEventListener('storage', signedOutElsewhere)
+      window.removeEventListener('pageshow', restored)
+    }
+  }, [clearSession, invalidateSessionReads, refresh])
   if (!apiBase) return <App />
   if (loading) return <main className="account-loading" role="status">보드를 여는 중…</main>
-  if (!workspace) return <AuthForm key={error} initialError={error} onLogin={result=>{setError('');setWorkspace(result)}}/>
+  if (!workspace) return <AuthForm key={error} initialError={error} onLogin={result=>{
+    invalidateSessionReads(); setError(''); setWorkspace(result)
+  }}/>
   const logout = async () => {
-    await accountRequest('/auth/logout','POST')
-    history.replaceState(null,'',location.pathname+location.search)
-    setRoute(''); setError(''); setWorkspace(null)
+    await accountRequest('/auth/logout', 'POST')
+    clearSession()
+    try { localStorage.setItem(LOGOUT_KEY, String(Date.now())) } catch { /* The server has revoked the session. */ }
   }
   const openBoard = (id: number) => { location.hash='board/'+id }
   const selected = /^#board\/(\d+)$/.exec(route)
