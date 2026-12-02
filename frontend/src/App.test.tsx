@@ -219,7 +219,7 @@ describe('with the backend', () => {
     await renderRemote()
     await user.click(await screen.findByRole('button', { name: '분류하기' }))
 
-    expect(screen.getByText('비슷한 메모끼리 묶는 중이에요')).toBeInTheDocument()
+    expect(screen.getByText('분석을 준비하고 있어요')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '분류하는 중' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '여러 개 입력' })).toBeDisabled()
     await user.dblClick(screen.getByRole('button', { name: '서버 메모' }))
@@ -228,6 +228,27 @@ describe('with the backend', () => {
     await act(async () => finish(json({ ...remoteBoard, groups: [{ id: 3, name: 'AI 주제', name_is_manual: false }], ideas: [{ ...remoteBoard.ideas[0], group_id: 3 }] })))
     expect(await screen.findByRole('heading', { name: 'AI 주제' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: '분류' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('shows the provider transition reported by the backend', async () => {
+    let finish!: (response: Response) => void
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/analysis-status')) {
+        return json({ status: 'running', stage: 'groq', attempt: 1, elapsed_ms: 8200 })
+      }
+      if (init?.method === 'POST') return new Promise<Response>((resolve) => { finish = resolve })
+      return json(remoteBoard)
+    })
+    const user = userEvent.setup()
+    await renderRemote()
+    await user.click(await screen.findByRole('button', { name: '분류하기' }))
+
+    expect(screen.getByText('분석을 준비하고 있어요')).toBeInTheDocument()
+    expect(await screen.findByText('Gemini 분석을 마치고 Groq로 전환 중이에요')).toBeInTheDocument()
+
+    await act(async () => finish(json({ ...remoteBoard, analysis: { target_count: 1, unclassified_count: 0, provider: 'groq' } })))
+    expect(await screen.findByText('Groq로 분류했어요.')).toBeInTheDocument()
   })
 
   it('keeps the board and offers a retry when analysis fails', async () => {
@@ -258,6 +279,20 @@ describe('with the backend', () => {
   })
 
   it.each([
+    ['gemini', 'Gemini로 분류했어요.'],
+    ['groq', 'Groq로 분류했어요.'],
+    ['local', '로컬 모델로 분류했어요.'],
+  ])('shows the actual analysis provider %s', async (provider, message) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => init?.method === 'POST'
+      ? json({ ...remoteBoard, analysis: { target_count: 1, unclassified_count: 0, provider } })
+      : json(remoteBoard))
+    const user = userEvent.setup()
+    await renderRemote()
+    await user.click(await screen.findByRole('button', { name: '분류하기' }))
+    expect(await screen.findByText(message)).toBeInTheDocument()
+  })
+
+  it.each([
     [{ target_count: 0, unclassified_count: 0 }, '새로 분류할 메모가 없어요.'],
     [{ target_count: 1, unclassified_count: 1 }, '비슷한 메모를 찾지 못해'],
   ])('explains an analysis that grouped nothing (%o)', async (analysis, message) => {
@@ -269,7 +304,7 @@ describe('with the backend', () => {
     await user.click(await screen.findByRole('button', { name: '분류하기' }))
 
     const notice = await screen.findByText(message, { exact: false })
-    expect(notice.closest('.notice-banner')).toHaveTextContent('새로 묶인 메모가 없어요')
+    expect(notice.closest('.notice-banner')).toHaveTextContent('분류 결과')
     await user.click(screen.getByRole('button', { name: '안내 닫기' }))
     expect(screen.queryByText(message, { exact: false })).not.toBeInTheDocument()
   })

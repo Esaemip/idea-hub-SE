@@ -160,7 +160,14 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             model.assert_called_once()
         result = response.json()
-        self.assertEqual(result.pop("analysis"), {"target_count": 4, "unclassified_count": 1})
+        analysis = result.pop("analysis")
+        attempts = analysis.pop("attempts")
+        self.assertEqual(analysis, {"target_count": 4, "unclassified_count": 1, "provider": "local"})
+        self.assertEqual(attempts[0]["provider"], "local")
+        self.assertEqual(attempts[0]["status"], "success")
+        progress = self.client.get(f"{url}/analysis-status").json()
+        self.assertEqual(progress["status"], "completed")
+        self.assertEqual(progress["stage"], "completed")
         self.assertEqual(result, self.client.get(url).json())
         self.assertEqual(result["groups"][0]["name"], "내 알림")
         self.assertTrue(result["groups"][0]["name_is_manual"])
@@ -190,10 +197,10 @@ class ApiTests(unittest.TestCase):
         board_id = self.client.post("/boards", json={"title": "보드"}).json()["id"]
         url = f"/boards/{board_id}"
 
-        def add_card_then_analyze(database_path, board_id, analyzer):
+        def add_card_then_analyze(database_path, board_id, analyzer, on_progress=None):
             with closing(connect(database_path)) as db, db:
                 db.execute("INSERT INTO ideas (board_id, text) VALUES (?, ?)", (board_id, "새 메모"))
-            return run_analysis(database_path, board_id, analyzer)
+            return run_analysis(database_path, board_id, analyzer, on_progress=on_progress)
 
         def leave_unclassified(**request):
             return {"board_id": board_id, "groups": [],
@@ -204,10 +211,42 @@ class ApiTests(unittest.TestCase):
             response = self.client.post(f"{url}/analyze", json={})
         self.assertEqual(response.status_code, 200)
         result = response.json()
-        self.assertEqual(result["analysis"], {"target_count": 1, "unclassified_count": 1})
+        analysis = result["analysis"]
+        attempts = analysis.pop("attempts")
+        self.assertEqual(analysis, {"target_count": 1, "unclassified_count": 1, "provider": "local"})
+        self.assertEqual(attempts[0]["provider"], "local")
+        self.assertEqual(attempts[0]["status"], "success")
         idea, = result["ideas"]
         self.assertIsNone(idea["group_id"])
         self.assertIsNotNone(idea["analyzed_at"])
+
+    def test_analysis_status_reports_provider_transition_and_blocks_duplicates(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        from unittest.mock import patch
+
+        board_id = self.client.post("/boards", json={"title": "상태 확인"}).json()["id"]
+        url = f"/boards/{board_id}"
+        idea_id = self.client.post(f"{url}/ideas", json={"text": "분석할 메모"}).json()["id"]
+        entered = Event()
+        release = Event()
+
+        def slow_groq(request, _local, on_progress=None):
+            on_progress("gemini", 1)
+            on_progress("groq", 1)
+            entered.set()
+            release.wait(timeout=3)
+            return {"board_id": board_id, "groups": [], "unclassified_idea_ids": [idea_id]}
+
+        with patch("backend.main.analyze_with_fallback", side_effect=slow_groq), ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(self.client.post, f"{url}/analyze", json={})
+            self.assertTrue(entered.wait(timeout=2))
+            progress = self.client.get(f"{url}/analysis-status").json()
+            self.assertEqual(progress["status"], "running")
+            self.assertEqual(progress["stage"], "groq")
+            self.assertEqual(self.client.post(f"{url}/analyze", json={}).status_code, 409)
+            release.set()
+            self.assertEqual(pending.result(timeout=3).status_code, 200)
 
     def test_analysis_failure_does_not_change_board(self):
         from unittest.mock import patch

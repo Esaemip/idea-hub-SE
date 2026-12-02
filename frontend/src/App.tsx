@@ -9,6 +9,7 @@ import { DEFAULT_ZOOM_INDEX, ZOOM_STEPS, movePositionsToServerIds, positionKey, 
 import { useIdeaBoard, type BoardLoadState } from './hooks/useIdeaBoard'
 import { loadPositions, savePositions } from './services/positions'
 import type { Idea } from './types'
+import type { AnalysisStage } from './services/api'
 
 const hintFor = (view: BoardView, tool: CanvasTool) => {
   if (tool === 'hand') return '드래그해서 보드를 움직여요 · 다른 도구를 고르면 꺼져요'
@@ -19,9 +20,17 @@ const hintFor = (view: BoardView, tool: CanvasTool) => {
     : '메모를 누르면 다른 주제로 옮길 수 있어요 · 주제 이름을 누르면 접고 펼쳐요'
 }
 
+const analysisStageLabel = (stage: AnalysisStage | null) => {
+  if (stage === 'gemini') return 'Gemini로 아이디어를 분석 중이에요'
+  if (stage === 'groq') return 'Gemini 분석을 마치고 Groq로 전환 중이에요'
+  if (stage === 'local') return '외부 API 대신 로컬 분석으로 전환 중이에요'
+  if (stage === 'saving') return '분류 결과를 안전하게 저장 중이에요'
+  return '분석을 준비하고 있어요'
+}
+
 export default function App() {
   const controller = useIdeaBoard()
-  const { board, analyzing, analysisNotice, dismissAnalysisNotice, remoteEnabled, syncState, syncMessage, addIdeas, analyzeBoard, openBoard, reloadRemote } = controller
+  const { board, analyzing, analysisStage, analysisNotice, dismissAnalysisNotice, remoteEnabled, syncState, syncMessage, addIdeas, analyzeBoard, openBoard, reloadRemote } = controller
   // Phone-width screens: the menu and tool panel would cover the canvas, so they start folded and zoomed out.
   const [narrow] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 760)
   const [loadState, setLoadState] = useState<BoardLoadState>(remoteEnabled ? 'loading' : 'ready')
@@ -157,7 +166,7 @@ export default function App() {
         />
         {loadState === 'ready' ? <ToolPanel open={toolsOpen} tool={tool} onToggle={() => setToolsOpen((value) => !value)} onPick={setTool} /> : null}
 
-        {analyzing ? <div className="busy-pill" role="status"><span className="spinner" aria-hidden="true" />비슷한 메모끼리 묶는 중이에요</div> : null}
+        {analyzing ? <div className="busy-pill" role="status" aria-live="polite"><span className="spinner" aria-hidden="true" />{analysisStageLabel(analysisStage)}</div> : null}
 
         {analysisFailed && !analyzing ? (
           <div className="notice-banner danger" role="alert">
@@ -171,7 +180,7 @@ export default function App() {
         {analysisNotice && !analyzing && !analysisFailed ? (
           <div className="notice-banner info" role="status">
             <SparkIcon />
-            <span><strong>새로 묶인 메모가 없어요</strong><span>{analysisNotice}</span></span>
+            <span><strong>분류 결과</strong><span>{analysisNotice}</span></span>
             <button className="icon-button plain" type="button" aria-label="안내 닫기" onClick={dismissAnalysisNotice}><CloseIcon /></button>
           </div>
         ) : null}
