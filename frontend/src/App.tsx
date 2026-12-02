@@ -6,9 +6,11 @@ import { AlertIcon, CloseIcon, MissingIcon, OfflineIcon, SearchIcon, SparkIcon }
 import { Sidebar } from './components/Sidebar'
 import { ToolPanel, type CanvasTool } from './components/ToolPanel'
 import { DEFAULT_ZOOM_INDEX, ZOOM_STEPS, movePositionsToServerIds, positionKey, type Point } from './domain/layout'
-import { useIdeaBoard, type BoardLoadState } from './hooks/useIdeaBoard'
+import { initialBoard, scope, useIdeaBoard, type BoardLoadState } from './hooks/useIdeaBoard'
 import { loadPositions, savePositions } from './services/positions'
-import type { Idea } from './types'
+import { createId } from './domain/board'
+import { readSavedBoard, recentBoards, saveBoard, selectBoard } from './services/storage'
+import type { Board, Idea } from './types'
 
 const hintFor = (view: BoardView, tool: CanvasTool) => {
   if (tool === 'hand') return '드래그해서 보드를 움직여요 · 다른 도구를 고르면 꺼져요'
@@ -20,7 +22,42 @@ const hintFor = (view: BoardView, tool: CanvasTool) => {
 }
 
 export default function App() {
-  const controller = useIdeaBoard()
+  const [selected, setSelected] = useState(initialBoard)
+  return <BoardScreen key={selected.id} selected={selected} onSelect={setSelected} />
+}
+
+function BoardScreen({ selected, onSelect }: { selected: Board; onSelect: (board: Board) => void }) {
+  const controller = useIdeaBoard(selected)
+  const [previousBoards] = useState(() => recentBoards(scope).filter(item => item.id !== selected.id))
+  const [navigationError, setNavigationError] = useState('')
+
+  const activate = (next: Board) => {
+    saveBoard(controller.board, scope)
+    selectBoard(next, scope)
+    onSelect(next)
+  }
+
+  const createBoard = async (title: string) => {
+    const next = controller.client
+      ? await controller.client.createBoard(title)
+      : { id: createId('board'), title, ideas: [], groups: [], updatedAt: new Date().toISOString() }
+    // A successful server creation must stay accessible even if the browser cache is full.
+    if (next.serverId !== undefined) {
+      try { activate(next) } catch { onSelect(next) }
+    } else {
+      activate(next)
+    }
+  }
+
+  const switchBoard = (id: string) => {
+    try {
+      const next = readSavedBoard(id, scope)
+      if (!next) throw new Error()
+      activate(next)
+    } catch {
+      setNavigationError('보드를 열지 못했어요. 브라우저 저장 공간을 확인해 주세요.')
+    }
+  }
   const { board, analyzing, analysisNotice, dismissAnalysisNotice, remoteEnabled, syncState, syncMessage, addIdeas, analyzeBoard, openBoard, reloadRemote } = controller
   // Phone-width screens: the menu and tool panel would cover the canvas, so they start folded and zoomed out.
   const [narrow] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 760)
@@ -95,6 +132,10 @@ export default function App() {
     <div className="board-shell">
       {sidebarOpen ? (
         <Sidebar
+          previousBoards={previousBoards}
+          onCreate={createBoard}
+          onSwitch={switchBoard}
+          navigationError={navigationError}
           boardTitle={board.title}
           ideaCount={board.ideas.length}
           syncState={syncState}
