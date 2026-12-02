@@ -3,7 +3,6 @@ import type { Idea } from '../types'
 /** Canvas sizes follow docs/design/board-ui (Memo board). All values are world pixels before zoom. */
 export const WORLD_WIDTH = 1360
 export const NOTE_WIDTH = 200
-export const DRAFT_WIDTH = 400
 export const ROW_NOTE_WIDTH = 190
 export const ROW_NOTE_HEIGHT = 162
 export const ZOOM_STEPS = [0.5, 0.6, 0.7, 0.85, 1, 1.25] as const
@@ -38,15 +37,6 @@ export const UNCLASSIFIED_THEME: TopicTheme = { accent: '#8A8D97', border: '#E7E
 
 export const topicTheme = (index: number): TopicTheme => TOPIC_THEMES[index % TOPIC_THEMES.length]
 
-const lineCount = (text: string, perLine: number): number =>
-  text.split('\n').reduce((total, line) => total + Math.max(1, Math.ceil(line.length / perLine)), 0)
-
-/** Height of a pasted sticky note in the card view. */
-export const noteHeight = (text: string): number => 26 + Math.min(3, lineCount(text, 9)) * 27
-
-/** Height of the borderless draft that is still being written. */
-export const draftHeight = (text: string): number => Math.max(1, lineCount(text, 13)) * 30 + 12
-
 export interface PlacedNote extends Point { h: number }
 
 /** Clamp a point so a note stays inside the canvas width. */
@@ -72,16 +62,16 @@ const byCreation = (ideas: Idea[]): Idea[] => ideas
 
 /**
  * Keep manual placements and arrange other notes in reading order. Each row
- * advances by its tallest collapsed card plus the gap.
+ * reserves a square for each card so opening a long memo does not move its neighbors.
  */
-export const layoutNotes = (ideas: Idea[], saved: Record<string, Point>, heights: Record<string, number>, columns: number): Map<string, PlacedNote> => {
+export const layoutNotes = (ideas: Idea[], saved: Record<string, Point>, columns: number): Map<string, PlacedNote> => {
   const result = new Map<string, PlacedNote>()
   const placed: PlacedNote[] = []
   const ordered = byCreation(ideas)
   for (const idea of ordered) {
     const point = saved[positionKey(idea)] ?? saved[idea.id]
     if (!point) continue
-    const note = { ...point, h: heights[idea.id] ?? noteHeight(idea.text) }
+    const note = { ...point, h: NOTE_WIDTH }
     result.set(idea.id, note)
     placed.push(note)
   }
@@ -90,7 +80,7 @@ export const layoutNotes = (ideas: Idea[], saved: Record<string, Point>, heights
   let nextRowY = rowY
   for (const idea of ordered) {
     if (result.has(idea.id)) continue
-    const h = heights[idea.id] ?? noteHeight(idea.text)
+    const h = NOTE_WIDTH
     while (!result.has(idea.id)) {
       const x = 48 + column * (NOTE_WIDTH + 12)
       const occupied = placed.some(note => x < note.x + NOTE_WIDTH + 8 && x + NOTE_WIDTH + 8 > note.x
@@ -109,10 +99,9 @@ export const layoutNotes = (ideas: Idea[], saved: Record<string, Point>, heights
   return result
 }
 
-export const canvasHeight = (notes: Iterable<PlacedNote>, draft?: PlacedNote | null): number => {
+export const canvasHeight = (notes: Iterable<PlacedNote>): number => {
   let bottom = 0
   for (const note of notes) bottom = Math.max(bottom, note.y + note.h)
-  if (draft) bottom = Math.max(bottom, draft.y + draft.h + 40)
   return Math.max(780, bottom + 200)
 }
 

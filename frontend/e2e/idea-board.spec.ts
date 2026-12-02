@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { fakeApi } from './fake-api'
 
-const draft = (page: Page) => page.getByLabel('새 메모')
 const quick = (page: Page) => page.getByLabel('빠른 메모')
 const note = (page: Page, text: string) => page.getByRole('button', { name: text, exact: true })
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: '선택한 메모 도구' })
@@ -27,7 +26,8 @@ test('write on an empty board, edit, delete and keep it after a reload', async (
   await expect(note(page, '검색 결과를 강조하기\n찾은 낱말에 색 칠하기')).toBeVisible()
   await expect(quick(page)).toBeFocused()
 
-  await note(page, '메인 화면은 심플하게').dblclick()
+  await note(page, '메인 화면은 심플하게').click()
+  await toolbar(page).getByRole('button', { name: '편집' }).click()
   await page.getByLabel('메모 고치기').fill('메인 화면은 더 심플하게')
   await page.keyboard.press('Enter')
   await expect(note(page, '메인 화면은 더 심플하게')).toBeVisible()
@@ -42,58 +42,33 @@ test('write on an empty board, edit, delete and keep it after a reload', async (
   await expect(note(page, '메인 화면은 더 심플하게')).toBeVisible()
 })
 
-test('double-click writes where the canvas was clicked and the spot is kept', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'double-click placement is a mouse interaction')
-  await fakeApi(page)
+test('double-clicking the canvas leaves the fixed composer draft intact', async ({ page }) => {
+  const api = await fakeApi(page)
   await page.reload()
-  await expect(quick(page)).toBeFocused()
-  await page.keyboard.press('Escape')
-
-  const canvas = page.getByRole('region', { name: '메모 캔버스' })
-  const box = (await canvas.boundingBox())!
-  await page.mouse.dblclick(box.x + 700 * 0.7, box.y + 500 * 0.7)
-  await expect(draft(page)).toBeFocused()
-  await page.keyboard.type('여기에 바로 적기')
-  await page.keyboard.press('Enter')
-  const placed = page.locator('[data-idea-id]').filter({ hasText: '여기에 바로 적기' })
-  await expect(placed).toHaveCSS('left', '692px')
-  await expect(placed).toHaveCSS('top', '480px')
-
-  await page.reload()
-  await expect(page.locator('[data-idea-id]').filter({ hasText: '여기에 바로 적기' })).toHaveCSS('left', '692px')
+  await quick(page).fill('이어서 쓸 생각')
+  await page.getByRole('region', { name: '메모 캔버스' }).dblclick({ position: { x: 230, y: 220 } })
+  await expect(page.locator('textarea:visible')).toHaveCount(1)
+  await expect(quick(page)).toHaveValue('이어서 쓸 생각')
+  expect(api.state.ideas).toHaveLength(0)
+  await quick(page).press('Enter')
+  await expect(note(page, '이어서 쓸 생각')).toBeVisible()
 })
 
-test('pan beyond the original board, write there and reposition a memo', async ({ page, isMobile }) => {
+test('reposition a memo and keep the position when writing or reloading', async ({ page, isMobile }) => {
   test.skip(isMobile, 'uses desktop pointer gestures')
   await fakeApi(page)
   await page.reload()
-  await expect(quick(page)).toBeFocused()
-  await page.keyboard.press('Escape')
-  const canvas = page.getByRole('region', { name: '메모 캔버스' })
-  const stage = (await page.locator('.canvas-stage').boundingBox())!
-  const x = stage.x + 150
-  const y = stage.y + 240
-  for (let i = 0; i < 7; i++) {
-    await page.mouse.move(x + 310, y)
-    await page.mouse.down()
-    await page.mouse.move(x, y, { steps: 5 })
-    await page.mouse.up()
-  }
-  const origin = (await canvas.boundingBox())!
-  await page.mouse.dblclick(x, y)
-  await draft(page).fill('새 위치')
-  await page.keyboard.press('Enter')
-  await page.keyboard.press('Escape')
-  const card = page.locator('[data-idea-id]').filter({ hasText: '새 위치' })
-  const startX = Math.round((x - origin.x) / 0.7) - 8
-  expect(startX).toBeGreaterThan(1360)
-  await expect(card).toHaveCSS('left', startX + 'px')
-  await page.mouse.move(x + 20, y + 20)
+  await quick(page).fill('위치 확인')
+  await quick(page).press('Enter')
+  const card = page.locator('[data-idea-id]').filter({ hasText: '위치 확인' })
+  const bounds = (await card.boundingBox())!
+  const startX = await card.evaluate(el => (el as HTMLElement).offsetLeft)
+  await page.mouse.move(bounds.x + 30, bounds.y + 30)
   await page.mouse.down()
-  await page.mouse.move(x + 90, y + 55, { steps: 5 })
+  await page.mouse.move(bounds.x + 100, bounds.y + 65, { steps: 6 })
   await page.mouse.up()
   await expect(card).toHaveCSS('left', (startX + 100) + 'px')
-  await quick(page).fill('다른 위치에서 연속 입력')
+  await quick(page).fill('새 메모 추가')
   await quick(page).press('Enter')
   await expect(card).toHaveCSS('left', (startX + 100) + 'px')
   await page.reload()
@@ -115,11 +90,11 @@ test('continue writing on a busy board without moving the viewport or analyzing'
   await expect(input).toBeFocused()
   expect(await input.boundingBox()).toEqual(original)
   const short = note(page, '공개 메모 1')
-  const smallHeight = (await short.boundingBox())!.height
   const large = note(page, long)
   const preview = (await large.boundingBox())!.height
-  expect(preview).toBeGreaterThan(smallHeight)
-  expect(preview).toBeLessThan(smallHeight * 3)
+  await expect(short.locator('..')).toHaveCSS('width', '200px')
+  await expect(short.locator('..')).toHaveCSS('height', '200px')
+  await expect(large.locator('..')).toHaveCSS('height', '200px')
   await large.click()
   expect((await large.boundingBox())!.height).toBeGreaterThan(preview)
   await large.click()

@@ -13,10 +13,9 @@ import type { AnalysisStage } from './services/api'
 
 const hintFor = (view: BoardView, tool: CanvasTool) => {
   if (tool === 'hand') return '드래그해서 보드를 움직여요 · 다른 도구를 고르면 꺼져요'
-  if (tool === 'memo') return view === 'cards' ? '메모를 놓을 곳을 한 번 누르세요' : '카드 보기에서 메모를 놓을 수 있어요'
   if (tool === 'mark') return '표시할 메모를 누르세요 · 다시 누르면 해제'
   return view === 'cards'
-    ? '빈 곳을 끌어 보드 이동 · 두 번 눌러 메모 작성 · 메모지를 끌어 위치 변경'
+    ? '빈 곳을 끌어 보드 이동 · 메모지를 끌어 위치 변경'
     : '메모를 누르면 다른 주제로 옮길 수 있어요 · 주제 이름을 누르면 접고 펼쳐요'
 }
 
@@ -67,11 +66,10 @@ export default function App() {
   }, [board.ideas, deferredQuery, searchOpen])
 
   const [lastQuickId, setLastQuickId] = useState<string | null>(null)
-  const createAt = useCallback((text: string, at?: Point) => {
+  const createQuickMemo = useCallback((text: string) => {
     void addIdeas([text], (created) => {
       const idea = created[0]
-      if (idea && at) setPositions((current) => ({ ...current, [idea.id]: at }))
-      else if (idea) setLastQuickId(idea.id)
+      if (idea) setLastQuickId(idea.id)
     })
   }, [addIdeas])
 
@@ -119,7 +117,6 @@ export default function App() {
         />
       ) : null}
       <main className="board-area" aria-label={`${board.title} 보드`}>
-        <h1 className="sr-only">{board.title}</h1>
         {loadState === 'ready' ? (
           <BoardCanvas
             view={view}
@@ -133,8 +130,7 @@ export default function App() {
             hits={hits}
             locked={analyzing}
             lastQuickId={lastQuickId}
-            onToolDone={() => setTool('select')}
-            onCreate={createAt}
+            onCreate={createQuickMemo}
             onPosition={(idea, point) => setPositions(current => ({ ...current, [positionKey(idea)]: point }))}
             onUpdate={controller.updateIdea}
             onDelete={deleteIdea}
@@ -146,6 +142,7 @@ export default function App() {
         ) : null}
 
         <BoardTopBar
+          boardTitle={board.title}
           view={view}
           sidebarOpen={sidebarOpen}
           classified={classified}

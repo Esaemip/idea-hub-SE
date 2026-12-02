@@ -65,21 +65,6 @@ describe('writing on the canvas', () => {
     expect(note('검')).toBeInTheDocument()
   })
 
-  it('starts a draft where the empty canvas is double-clicked', async () => {
-    const user = userEvent.setup()
-    emptyBoard()
-    await renderApp()
-    await user.keyboard('{Escape}')
-    expect(screen.queryByLabelText('새 메모')).not.toBeInTheDocument()
-
-    fireEvent.doubleClick(screen.getByRole('region', { name: '메모 캔버스' }), { clientX: 420, clientY: 350 })
-    const draft = screen.getByLabelText('새 메모')
-    expect(draft).toHaveFocus()
-    expect(draft.parentElement).toHaveStyle({ left: '592px', top: '480px' })
-    await user.keyboard('여기에 적기{Enter}')
-    expect(note('여기에 적기').parentElement).toHaveStyle({ left: '592px', top: '480px' })
-  })
-
   it('edits, marks and deletes a note from the selection toolbar', async () => {
     const user = userEvent.setup()
     vi.spyOn(window, 'confirm').mockReturnValue(true)
@@ -102,12 +87,15 @@ describe('writing on the canvas', () => {
     expect(screen.queryByText('메인 화면은 더 심플하게')).not.toBeInTheDocument()
   })
 
-  it('edits a note in place with a double-click and cancels with Escape', async () => {
+  it('keeps a quick draft when a toolbar edit is canceled with Escape', async () => {
     const user = userEvent.setup()
     await renderApp()
-    await user.dblClick(note('발표 전에 사용자 흐름 점검하기'))
+    await user.type(screen.getByLabelText('빠른 메모'), '쓰던 생각')
+    await user.click(note('발표 전에 사용자 흐름 점검하기'))
+    await user.click(within(screen.getByRole('toolbar', { name: '선택한 메모 도구' })).getByRole('button', { name: '편집' }))
     await user.type(screen.getByLabelText('메모 고치기'), ' 바뀐 글{Escape}')
     expect(note('발표 전에 사용자 흐름 점검하기')).toBeInTheDocument()
+    expect(screen.getByLabelText('빠른 메모')).toHaveValue('쓰던 생각')
   })
 
   it('adds multiple validated ideas at once', async () => {

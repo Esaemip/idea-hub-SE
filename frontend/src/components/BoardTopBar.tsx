@@ -4,6 +4,7 @@ import { PanelIcon, SearchIcon, SparkIcon } from './Icons'
 export type BoardView = 'cards' | 'groups'
 
 interface BoardTopBarProps {
+  boardTitle: string
   view: BoardView
   sidebarOpen: boolean
   classified: boolean
@@ -34,6 +35,8 @@ export function BoardTopBar(props: BoardTopBarProps) {
   return (
     <div className="top-bar">
       {!sidebarOpen ? <button className="floating-button square" type="button" aria-label="메뉴 보기" onClick={props.onShowSidebar}><PanelIcon /></button> : null}
+      <h1 className="board-title" title={props.boardTitle}>{props.boardTitle}</h1>
+      <span className="top-bar-spacer" />
       <div className="view-tabs" role="tablist" aria-label="보기">
         {(['cards', 'groups'] as const).map((key) => (
           <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => props.onViewChange(key)}>{key === 'cards' ? '카드' : '분류'}</button>
@@ -43,7 +46,6 @@ export function BoardTopBar(props: BoardTopBarProps) {
         <SparkIcon />{analyzing ? '분류하는 중…' : classified ? '다시 분류' : '분류하기'}
       </button>
       {hitCount !== null && hitCount > 0 ? <span className="hit-pill" role="status">메모 {hitCount}개 찾음</span> : null}
-      <span className="top-bar-spacer" />
       <div className="view-controls">
         {searchOpen ? (
           <>
@@ -57,7 +59,6 @@ export function BoardTopBar(props: BoardTopBarProps) {
         <button className="zoom-label" type="button" aria-label={`70%로 맞추기 (지금 ${zoomLabel})`} onClick={props.onZoomReset}>{zoomLabel}</button>
         <button className="icon-button plain zoom" type="button" aria-label="확대" disabled={!canZoomIn} onClick={props.onZoomIn}>+</button>
       </div>
-      <button className="floating-button" type="button" aria-disabled="true" title="공유 API가 아직 없어 연결하지 않았어요.">공유</button>
     </div>
   )
 }
