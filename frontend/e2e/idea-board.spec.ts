@@ -62,6 +62,40 @@ test('double-click writes where the canvas was clicked and the spot is kept', as
   await expect(page.locator('[data-idea-id]').filter({ hasText: '여기에 바로 적기' })).toHaveCSS('left', '692px')
 })
 
+test('pan beyond the original board, write there and reposition a memo', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'uses desktop pointer gestures')
+  await fakeApi(page)
+  await page.reload()
+  await expect(draft(page)).toBeFocused()
+  await page.keyboard.press('Escape')
+  const canvas = page.getByRole('region', { name: '메모 캔버스' })
+  const stage = (await page.locator('.canvas-stage').boundingBox())!
+  const x = stage.x + 150
+  const y = stage.y + 240
+  for (let i = 0; i < 7; i++) {
+    await page.mouse.move(x + 310, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y, { steps: 5 })
+    await page.mouse.up()
+  }
+  const origin = (await canvas.boundingBox())!
+  await page.mouse.dblclick(x, y)
+  await draft(page).fill('새 위치')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Escape')
+  const card = page.locator('[data-idea-id]').filter({ hasText: '새 위치' })
+  const startX = Math.round((x - origin.x) / 0.7) - 8
+  expect(startX).toBeGreaterThan(1360)
+  await expect(card).toHaveCSS('left', startX + 'px')
+  await page.mouse.move(x + 20, y + 20)
+  await page.mouse.down()
+  await page.mouse.move(x + 90, y + 55, { steps: 5 })
+  await page.mouse.up()
+  await expect(card).toHaveCSS('left', (startX + 100) + 'px')
+  await page.reload()
+  await expect(card).toHaveCSS('left', (startX + 100) + 'px')
+})
+
 test('classify, rename a topic, move cards and keep the changes after a reload', async ({ page, isMobile }) => {
   const api = await fakeApi(page)
   await page.reload()
@@ -73,7 +107,7 @@ test('classify, rename a topic, move cards and keep the changes after a reload',
   await expect.poll(() => api.state.ideas.length).toBe(5)
 
   await page.getByRole('button', { name: '분류하기' }).click()
-  await expect(page.getByText('비슷한 메모끼리 묶는 중이에요')).toBeVisible()
+  await expect(page.getByRole('button', { name: '분류하는 중' })).toBeVisible()
   await expect(page.getByRole('region', { name: '주제별 분류' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '화면' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '미분류' })).toBeVisible()

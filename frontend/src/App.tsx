@@ -16,7 +16,7 @@ const hintFor = (view: BoardView, tool: CanvasTool) => {
   if (tool === 'memo') return view === 'cards' ? '메모를 놓을 곳을 한 번 누르세요' : '카드 보기에서 메모를 놓을 수 있어요'
   if (tool === 'mark') return '표시할 메모를 누르세요 · 다시 누르면 해제'
   return view === 'cards'
-    ? '빈 곳을 두 번 누르면 거기서 바로 적기 · Enter 메모지로 붙이기 · Shift+Enter 다음 줄 · 메모지를 두 번 누르면 고치기'
+    ? '빈 곳을 끌어 보드 이동 · 두 번 눌러 메모 작성 · 메모지를 끌어 위치 변경'
     : '메모를 누르면 다른 주제로 옮길 수 있어요 · 주제 이름을 누르면 접고 펼쳐요'
 }
 
@@ -133,6 +133,7 @@ export default function App() {
             startWithDraft={board.ideas.length === 0}
             onToolDone={() => setTool('select')}
             onCreate={createAt}
+            onPosition={(idea, point) => setPositions(current => ({ ...current, [positionKey(idea)]: point }))}
             onUpdate={controller.updateIdea}
             onDelete={deleteIdea}
             onFavorite={controller.toggleFavorite}

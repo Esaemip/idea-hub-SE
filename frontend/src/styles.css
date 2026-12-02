@@ -105,6 +105,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 
 /* ---------- canvas ---------- */
 .canvas-scroll { position: absolute; inset: 0; overflow: auto; }
+.free-board { overflow: clip; touch-action: none; }
+.free-board .canvas-stage { background-color: #fafaf7; background-image: linear-gradient(#efefea 1px, transparent 1px), linear-gradient(90deg, #efefea 1px, transparent 1px); background-size: 28px 28px; }
+.free-board .canvas-world, .free-board .sticky-note.card { transition: none; }
+.free-board .sticky-note.card button { user-select: none; }
 .canvas-stage { position: relative; margin: 0 auto; }
 .canvas-world { position: absolute; transform-origin: 0 0; transition: transform .35s ease, height .6s cubic-bezier(.2,.8,.2,1); }
 .empty-board { position: absolute; left: 380px; top: 230px; width: 600px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; pointer-events: none; animation: ih-fade .4s ease; }

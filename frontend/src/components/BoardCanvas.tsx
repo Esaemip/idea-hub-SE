@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { MAX_GROUP_NAME_LENGTH, MAX_IDEA_LENGTH, hasVisibleText, validateGroupName } from '../domain/board'
 import {
   DRAFT_WIDTH, NOTE_WIDTH, ROW_NOTE_HEIGHT, ROW_NOTE_WIDTH, UNCLASSIFIED_THEME, WORLD_WIDTH, YELLOW_PAPER,
-  canvasHeight, clampToWorld, draftHeight, layoutNotes, nextFreeSlot, noteHeight, overlaps, tilt, topicTheme,
+  canvasHeight, draftHeight, layoutNotes, nextFreeSlot, noteHeight, overlaps, tilt, topicTheme,
   type Point, type TopicTheme,
 } from '../domain/layout'
 import type { Idea, IdeaGroup } from '../types'
@@ -28,6 +28,7 @@ interface BoardCanvasProps {
   startWithDraft: boolean
   onToolDone: () => void
   onCreate: (text: string, at: Point) => void
+  onPosition: (idea: Idea, at: Point) => void
   onUpdate: (idea: Idea, text: string) => Promise<void>
   onDelete: (idea: Idea) => Promise<void>
   onFavorite: (id: string) => void
@@ -80,6 +81,11 @@ export function BoardCanvas(props: BoardCanvasProps) {
   const draftKey = useRef(1)
   const draftRef = useRef<HTMLTextAreaElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const worldRef = useRef<HTMLDivElement>(null)
+  const [camera, setCamera] = useState<Point>({ x: 0, y: 0 })
+  const [dragged, setDragged] = useState<(Point & { id: string }) | null>(null)
+  const gesture = useRef<{ pointer: number; start: Point; origin: Point; idea?: Idea; moved: boolean } | null>(null)
+  const suppressClick = useRef(false)
   const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
   const committing = useRef(false)
 
@@ -128,7 +134,7 @@ export function BoardCanvas(props: BoardCanvasProps) {
   // ---- drafts (writing directly on the canvas) ----
   const startDraft = useCallback((at?: Point) => {
     const placed = [...notes.values()]
-    const point = at ? clampToWorld(at) : nextFreeSlot(placed)
+    const point = at ?? nextFreeSlot(placed)
     draftKey.current += 1
     setSelectedId(null)
     setEditingId(null)
@@ -140,7 +146,13 @@ export function BoardCanvas(props: BoardCanvasProps) {
     const area = draftRef.current
     if (!area) return
     if (document.activeElement !== area) area.focus({ preventScroll: true })
-    area.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    const bounds = scrollRef.current?.getBoundingClientRect()
+    if (bounds?.width && bounds.height) {
+      const rect = area.getBoundingClientRect()
+      const dx = rect.left < bounds.left ? bounds.left + 12 - rect.left : Math.min(0, bounds.right - 12 - rect.left - 48)
+      const dy = rect.top < bounds.top ? bounds.top + WORLD_TOP - rect.top : Math.min(0, bounds.bottom - 32 - rect.top)
+      if (dx || dy) setCamera(current => ({ x: current.x + dx, y: current.y + dy }))
+    }
   }, [draft?.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const commitDraft = (continueWriting: boolean) => {
@@ -153,9 +165,9 @@ export function BoardCanvas(props: BoardCanvasProps) {
     committing.current = false
     if (!continueWriting) { setDraft(null); return }
     const placed = [...notes.values(), { ...at, h: noteHeight(text) }]
-    // Keep filling the row to the right (the design's 5-column rhythm), then wrap to the next free slot.
+    // Continue writing beside the last memo, skipping occupied positions.
     let next: Point = { x: at.x + 234, y: at.y }
-    if (next.x + NOTE_WIDTH > WORLD_WIDTH - 8 || overlaps(placed, next)) next = nextFreeSlot(placed)
+    while (overlaps(placed, next)) next = { x: next.x + NOTE_WIDTH + 34, y: next.y }
     draftKey.current += 1
     setDraft({ key: draftKey.current, text: '', ...next })
   }
@@ -167,34 +179,78 @@ export function BoardCanvas(props: BoardCanvasProps) {
 
   // ---- canvas pointer handling ----
   const localPoint = (event: { clientX: number; clientY: number; currentTarget: HTMLElement }): Point => {
-    const rect = event.currentTarget.getBoundingClientRect()
+    const rect = (worldRef.current ?? event.currentTarget).getBoundingClientRect()
     return { x: Math.round((event.clientX - rect.left) / zoom), y: Math.round((event.clientY - rect.top) / zoom) }
   }
   const onWorldDoubleClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget || !isCards || tool !== 'select' || locked) return
+    if ((event.target !== event.currentTarget && event.target !== worldRef.current) || !isCards || tool !== 'select' || locked) return
     const point = localPoint(event)
     startDraft({ x: point.x - 8, y: point.y - 20 })
   }
   const onWorldPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (isCards) {
+      if (!event.isPrimary || (event.button !== 0 && event.button !== 1)) return
+      suppressClick.current = false
+      const target = event.target as HTMLElement
+      if (target.closest('textarea, input, .selection-toolbar')) return
+      const cardId = target.closest<HTMLElement>('[data-idea-id]')?.dataset.ideaId
+      const blank = target === worldRef.current || target === event.currentTarget
+      if (tool === 'memo' && blank && !locked && event.button === 0) {
+        const point = localPoint(event)
+        startDraft({ x: point.x - 8, y: point.y - 20 })
+        props.onToolDone()
+        return
+      }
+      const panBoard = tool === 'hand' || event.button === 1 || (tool === 'select' && blank)
+      const idea = !panBoard && tool === 'select' && !locked ? ideas.find(item => item.id === cardId) : undefined
+      const origin = idea ? notes.get(idea.id) : camera
+      if ((!panBoard && !idea) || !origin) return
+      if (blank) setSelectedId(null)
+      gesture.current = { pointer: event.pointerId, start: { x: event.clientX, y: event.clientY }, origin, idea, moved: false }
+      if (event.button === 1) event.preventDefault()
+      return
+    }
     if (tool === 'hand' && scrollRef.current) {
       try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* not supported */ }
       pan.current = { x: event.clientX, y: event.clientY, left: scrollRef.current.scrollLeft, top: scrollRef.current.scrollTop }
       return
     }
-    if (event.target !== event.currentTarget) return
-    if (tool === 'memo' && isCards && !locked) {
-      const point = localPoint(event)
-      startDraft({ x: point.x - 8, y: point.y - 20 })
-      props.onToolDone()
-      return
-    }
-    setSelectedId(null)
+    if (event.target === event.currentTarget) setSelectedId(null)
   }
   const onWorldPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const active = gesture.current
+    if (active && active.pointer === event.pointerId) {
+      const dx = event.clientX - active.start.x
+      const dy = event.clientY - active.start.y
+      if (!active.moved && Math.hypot(dx, dy) < 4) return
+      if (!active.moved) {
+        event.currentTarget.setPointerCapture(event.pointerId)
+        active.moved = true
+        setSelectedId(null)
+      }
+      if (active.idea) setDragged({ id: active.idea.id, x: active.origin.x + dx / zoom, y: active.origin.y + dy / zoom })
+      else setCamera({ x: active.origin.x + dx, y: active.origin.y + dy })
+      return
+    }
     if (!pan.current || !scrollRef.current) return
     scrollRef.current.scrollTo({ left: pan.current.left - (event.clientX - pan.current.x), top: pan.current.top - (event.clientY - pan.current.y) })
   }
-  const onWorldPointerUp = () => { pan.current = null }
+  const onWorldPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    pan.current = null
+    const active = gesture.current
+    if (!active || active.pointer !== event.pointerId) return
+    if (active.moved && !active.idea && event.type === 'pointerup') {
+      setCamera({ x: active.origin.x + event.clientX - active.start.x, y: active.origin.y + event.clientY - active.start.y })
+    } else if (active.moved && active.idea && event.type === 'pointerup' && !locked) {
+      props.onPosition(active.idea, {
+        x: Math.round(active.origin.x + (event.clientX - active.start.x) / zoom),
+        y: Math.round(active.origin.y + (event.clientY - active.start.y) / zoom),
+      })
+    }
+    suppressClick.current = active.moved
+    gesture.current = null
+    setDragged(null)
+  }
 
   // Drag a note onto a topic row (분류 보기).
   const rowAt = (y: number) => rows.rows.find((row) => y >= row.headY && y <= row.boxY + Math.max(row.boxH, 0) + 12)
@@ -256,7 +312,7 @@ export function BoardCanvas(props: BoardCanvasProps) {
       if (top < 60) top = Math.round(WORLD_TOP + (box.y + box.h) * zoom) + 10
       const left = Math.round(WORLD_LEFT + box.x * zoom)
       toolbar = (
-        <div className="selection-toolbar" role="toolbar" aria-label="선택한 메모 도구" style={{ left, top }}>
+        <div className="selection-toolbar" role="toolbar" aria-label="선택한 메모 도구" style={{ left: left + (isCards ? camera.x : 0), top: top + (isCards ? camera.y : 0) }}>
           {isCards ? (
             <>
               <button type="button" onClick={() => startEdit(selected)}>편집</button>
@@ -285,17 +341,23 @@ export function BoardCanvas(props: BoardCanvasProps) {
   const cursor = tool === 'hand' ? 'grab' : tool === 'memo' && isCards ? 'crosshair' : 'default'
 
   return (
-    <div className="canvas-scroll" ref={scrollRef}>
-      <div className="canvas-stage" style={{ width: Math.round(WORLD_WIDTH * zoom) + 48, height: Math.round(worldHeight * zoom) + WORLD_TOP + 90 }}>
+    <div className={isCards ? 'canvas-scroll free-board' : 'canvas-scroll'} ref={scrollRef}>
+      <div className="canvas-stage" style={isCards ? { width: '100%', height: '100%', cursor, backgroundPosition: `${camera.x}px ${camera.y}px` } : { width: Math.round(WORLD_WIDTH * zoom) + 48, height: Math.round(worldHeight * zoom) + WORLD_TOP + 90 }}
+        onPointerDown={isCards ? onWorldPointerDown : undefined} onPointerMove={isCards ? onWorldPointerMove : undefined}
+        onPointerUp={isCards ? onWorldPointerUp : undefined} onPointerCancel={isCards ? onWorldPointerUp : undefined}
+        onClickCapture={event => { if (suppressClick.current) { event.stopPropagation(); suppressClick.current = false } }}
+        onDoubleClick={isCards ? onWorldDoubleClick : undefined}
+        onWheel={isCards ? event => { if (!event.ctrlKey && !(event.target as HTMLElement).closest('textarea')) setCamera(current => ({ x: current.x - event.deltaX, y: current.y - event.deltaY })) } : undefined}>
         <div
+          ref={worldRef}
           className={`canvas-world ${isCards ? 'cards' : 'groups'}`}
           aria-label={isCards ? '메모 캔버스' : '주제별 분류'}
           role="region"
-          style={{ left: WORLD_LEFT, top: WORLD_TOP, width: WORLD_WIDTH, height: worldHeight, transform: `scale(${zoom})`, cursor, touchAction: tool === 'hand' ? 'none' : 'auto' }}
-          onDoubleClick={onWorldDoubleClick}
-          onPointerDown={onWorldPointerDown}
-          onPointerMove={onWorldPointerMove}
-          onPointerUp={onWorldPointerUp}
+          style={{ left: WORLD_LEFT + (isCards ? camera.x : 0), top: WORLD_TOP + (isCards ? camera.y : 0), width: WORLD_WIDTH, height: worldHeight, transform: `scale(${zoom})`, cursor, touchAction: tool === 'hand' ? 'none' : 'auto' }}
+          onPointerDown={isCards ? undefined : onWorldPointerDown}
+          onPointerMove={isCards ? undefined : onWorldPointerMove}
+          onPointerUp={isCards ? undefined : onWorldPointerUp}
+          onPointerCancel={isCards ? undefined : onWorldPointerUp}
           onDragOver={onDragOver}
           onDrop={onDrop}
         >
@@ -350,7 +412,8 @@ export function BoardCanvas(props: BoardCanvasProps) {
           ) : null}
 
           {ideas.map((idea) => {
-            const card = notes.get(idea.id)
+            const placed = notes.get(idea.id)
+            const card = placed && dragged?.id === idea.id ? { ...placed, ...dragged } : placed
             const row = rowBoxes.get(idea.id)
             const box: NoteBox | undefined = isCards ? card && { x: card.x, y: card.y, w: 200, h: card.h } : row
             if (!box) return null
