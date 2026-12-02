@@ -31,12 +31,13 @@ const analysisStageLabel = (stage: AnalysisStage | null) => {
 
 interface AccountBoards {
   scope?: string
+  profileName?: string
   initialId?: number
   ownedBoards?: Board[]
   onLogout?: () => void
 }
 
-export default function App({ scope = defaultScope, ownedBoards, initialId, onLogout }: AccountBoards) {
+export default function App({ scope = defaultScope, ownedBoards, initialId, profileName, onLogout }: AccountBoards) {
   const [catalog, setCatalog] = useState(ownedBoards)
   const [selected, setSelected] = useState(() => {
     if (!catalog?.length) return initialBoard()
@@ -50,10 +51,10 @@ export default function App({ scope = defaultScope, ownedBoards, initialId, onLo
     if (ownedBoards && next.serverId) history.replaceState(null, '', '#board/' + next.serverId)
     setSelected(next)
   }
-  return <BoardScreen key={selected.id} selected={selected} onSelect={activate} scope={scope} ownedBoards={catalog} onLogout={onLogout} />
+  return <BoardScreen key={selected.id} selected={selected} onSelect={activate} scope={scope} ownedBoards={catalog} profileName={profileName} onLogout={onLogout} />
 }
 
-function BoardScreen({ selected, onSelect, scope, ownedBoards, onLogout }: AccountBoards & { selected: Board; scope: string; onSelect: (board: Board) => void }) {
+function BoardScreen({ selected, onSelect, scope, ownedBoards, profileName, onLogout }: AccountBoards & { selected: Board; scope: string; onSelect: (board: Board) => void }) {
   const controller = useIdeaBoard(selected, scope)
   const [previousBoards] = useState(() => (ownedBoards ?? recentBoards(scope)).filter(item => item.id !== selected.id))
   const [navigationError, setNavigationError] = useState('')
@@ -163,6 +164,7 @@ function BoardScreen({ selected, onSelect, scope, ownedBoards, onLogout }: Accou
     <div className="board-shell">
       {sidebarOpen ? (
         <Sidebar
+          profileName={profileName}
           onLogout={onLogout}
           previousBoards={previousBoards}
           onCreate={createBoard}

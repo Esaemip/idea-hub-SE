@@ -37,12 +37,12 @@ export function WorkspacePages({ workspace, settings, openBoard, refresh, logout
   }
   function failure() { return error && <div role="alert">{error}</div> }
   return <div className="workspace-pages"><aside className="workspace-sidebar">
-    <div className="account-brand"><LogoMark/> Idea hub</div>
+    <a href="/" className="account-brand brand-home" aria-label="Idea Hub 홈"><LogoMark/> Idea Hub</a>
     <button onClick={()=>begin({mode:'create'})}><PlusIcon/>새로운 메모 보드 만들기</button>
-    <a href="#boards" aria-current={!settings ? 'page':undefined}>프로젝트</a>
+    <a href="#boards" aria-current={!settings ? 'page':undefined}>내 보드</a>
     {!settings && <button onClick={()=>search.current?.focus()}><SearchIcon/>검색</button>}
     <a href="#account" aria-current={settings ? 'page':undefined}>계정 설정</a>
-    <span>{user.name} 님</span></aside>
+    <span className="profile-name">{user.name}</span></aside>
     <main className="workspace-main">{settings ? <>
       <h1>계정 설정</h1><p>이름, 비밀번호, 복구 코드를 관리해요.</p>
       {!change && !action && failure()}{notice && <p role="status">{notice}</p>}

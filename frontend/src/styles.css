@@ -55,6 +55,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .board-shell { position: relative; height: 100vh; min-height: 640px; display: flex; overflow: hidden; background: #fff; font-size: 14px; }
 
 .sidebar { flex: none; width: 248px; display: flex; flex-direction: column; padding: 14px 10px 12px; background: #f7f7f8; border-right: 1px solid #ececef; z-index: 8; animation: ih-fade .2s ease; }
+.brand-home { display: inline-flex; align-items: center; gap: inherit; text-decoration: none; color: inherit; }
+.brand-home:focus-visible { outline: 3px solid rgba(13, 153, 255, .35); outline-offset: 2px; }
+.profile-name { display: block; overflow-wrap: anywhere; font-size: 14px; color: #3c3f4a; padding: 10px; }
 .sidebar-brand { display: flex; align-items: center; gap: 8px; padding: 0 6px 14px; font-size: 16px; font-weight: 700; letter-spacing: -.2px; }
 .icon-button.plain { color: #3c3f4a; }
 .sidebar-nav { display: flex; flex-direction: column; gap: 2px; }
@@ -147,7 +150,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .board-shell { --ink: #292c26; --line: #dadbd2; --muted: #62655e; }
   .sidebar { width: 232px; padding: 20px 14px 16px; background: #f2f1eb; border-color: #ddded5; }
   .sidebar-brand { gap: 10px; padding-bottom: 25px; }
-  .sidebar-brand > span { font: 600 23px/1.1 Georgia, 'Malgun Gothic', serif; letter-spacing: -1px; }
+  .sidebar-brand .brand-home > span { font: 600 23px/1.1 Georgia, 'Malgun Gothic', serif; letter-spacing: -1px; }
   .sidebar-nav { gap: 4px; }
   .sidebar-caption { color: #6d7067; }
   .sidebar-current { height: 40px; background: #e4e6da; color: #353e30; }

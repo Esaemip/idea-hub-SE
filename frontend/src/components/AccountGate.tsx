@@ -51,7 +51,7 @@ export default function AccountGate() {
     const boards = workspace.boards.map(board => ({
       id: 'server-board-' + board.id, serverId: board.id, title: board.title, updatedAt: board.updated_at, ideas: [], groups: [],
     }))
-    return <>{alert}<App key={workspace.user.id+'-'+owned.id} initialId={owned.id} scope={scope + '/account/' + workspace.user.id} ownedBoards={boards}
+    return <>{alert}<App key={workspace.user.id+'-'+owned.id} initialId={owned.id} profileName={workspace.user.name} scope={scope + '/account/' + workspace.user.id} ownedBoards={boards}
       onLogout={()=>void logout().catch(f=>setError(messageFor(f)))} /></>
   }
   return <>{alert}<WorkspacePages key={route} workspace={workspace} settings={route==='#account'} refresh={refresh} openBoard={openBoard} logout={logout}/></>

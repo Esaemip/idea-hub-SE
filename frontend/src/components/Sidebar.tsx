@@ -4,6 +4,7 @@ import type { Board } from '../types'
 import { LogoMark, NoteIcon, PanelIcon, PlusIcon, SearchIcon, StackIcon } from './Icons'
 
 interface SidebarProps {
+  profileName?: string
   onLogout?: () => void
   previousBoards: Board[]
   onCreate: (title: string) => Promise<void>
@@ -28,7 +29,7 @@ function PendingStatus({ message }: { message: string }) {
   return visible ? <span className="sidebar-pending" role="status">{message}</span> : null
 }
 
-export function Sidebar({ onLogout, previousBoards, onCreate, onSwitch, navigationError, boardTitle, ideaCount, syncing, pendingMessage, locked, onHide, onOpenSearch, onOpenBulk }: SidebarProps) {
+export function Sidebar({ profileName, onLogout, previousBoards, onCreate, onSwitch, navigationError, boardTitle, ideaCount, syncing, pendingMessage, locked, onHide, onOpenSearch, onOpenBulk }: SidebarProps) {
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState('')
   const [error, setError] = useState('')
@@ -58,8 +59,7 @@ export function Sidebar({ onLogout, previousBoards, onCreate, onSwitch, navigati
   return (
     <aside className="sidebar" aria-label="메뉴">
       <div className="sidebar-brand">
-        <LogoMark />
-        <span>Idea Hub</span>
+        <a href="/" className="brand-home" aria-label="Idea Hub 홈"><LogoMark /><span>Idea Hub</span></a>
         <button className="icon-button plain" type="button" aria-label="메뉴 숨기기" disabled={creating} onClick={onHide}><PanelIcon /></button>
       </div>
       <nav className="sidebar-nav" aria-label="보드 메뉴">
@@ -93,6 +93,7 @@ export function Sidebar({ onLogout, previousBoards, onCreate, onSwitch, navigati
       </div>
       <span className="sidebar-spacer" />
       {pendingMessage && <PendingStatus message={pendingMessage} />}
+      {profileName && <span className="profile-name">{profileName}</span>}
       {onLogout && <button className="sidebar-link" disabled={busy} onClick={onLogout}>로그아웃</button>}
     </aside>
   )

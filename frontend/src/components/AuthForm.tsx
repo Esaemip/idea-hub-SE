@@ -4,7 +4,7 @@ import { LogoMark } from './Icons'
 
 function Introduction() {
   return <aside className="auth-intro" aria-label="아이디어 허브 소개">
-    <div className="account-brand"><LogoMark />Idea hub</div>
+    <div className="account-brand"><LogoMark />Idea Hub</div>
     <div className="auth-pitch"><h2>생각은 적기만 하세요.<br />정리는 분류하기가 할게요.</h2>
       <p>팀 회의에서 나온 아이디어를 메모지처럼 붙이고, 버튼 한 번으로 비슷한 것끼리 모아 봐요.</p>
       <div className="auth-notes" aria-hidden="true"><i>메인 화면은 심플하게</i><i>검색 기능을 추가하자</i><i>적자마자 자동 저장</i></div>

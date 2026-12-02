@@ -35,10 +35,10 @@
 .account-error { position: fixed; z-index: 99; right: 20px; top: 10px; }
 .workspace-sidebar { width: 248px; flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; padding: 16px 10px; background: #f7f7f8; border-right: 1px solid #ececef; }
 .workspace-sidebar .account-brand { padding: 2px 6px 18px; }
-.workspace-sidebar button, .workspace-sidebar a { display: flex; align-items:center; gap: 8px; padding: 10px; text-decoration: none; color: #33343b; background: transparent; border: 0; text-align: left; font: inherit; font-size: 14px; cursor: pointer; border-radius: 10px; }
+.workspace-sidebar button, .workspace-sidebar a:not(.brand-home) { display: flex; align-items:center; gap: 8px; padding: 10px; text-decoration: none; color: #33343b; background: transparent; border: 0; text-align: left; font: inherit; font-size: 14px; cursor: pointer; border-radius: 10px; }
 .workspace-sidebar [aria-current=page], .workspace-sidebar button:hover { background: #ececf0; }
 .workspace-sidebar svg { width: 18px; height: 18px; }
-.workspace-sidebar span:last-child { margin-top: auto; border-top: 1px solid #e6e6ea; padding: 14px; }
+.workspace-sidebar > .profile-name { margin-top: auto; border-top: 1px solid #e6e6ea; padding: 14px; }
 .workspace-main { flex:1; background: #fafafa; overflow:auto; padding:32px 40px 56px; }
 .workspace-main section { max-width:720px; margin:18px 0; padding:22px 24px; border:1px solid #e6e6ea; border-radius:16px; background:white; }
 .workspace-main h2, .team-dialog h2 { margin:0 0 14px; font-size:18px; }
