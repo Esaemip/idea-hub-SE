@@ -14,6 +14,7 @@ import { StickyNote, type NoteBox } from './StickyNote'
 import type { CanvasTool } from './ToolPanel'
 
 interface BoardCanvasProps {
+  draftKey: string
   view: BoardView
   ideas: Idea[]
   groups: IdeaGroup[]
@@ -56,7 +57,16 @@ export function BoardCanvas(props: BoardCanvasProps) {
   const { view, ideas, groups, classified, savedPositions, zoom, tool, hits, locked } = props
   const WORLD_TOP = props.topOffset
   const isCards = view === 'cards'
-  const [quickText, setQuickText] = useState('')
+  const draftKey = 'idea-hub.draft.' + props.draftKey
+  const [quickText, setQuickText] = useState(() => {
+    try { return sessionStorage.getItem(draftKey) ?? '' } catch { return '' }
+  })
+  useEffect(() => {
+    try {
+      if (quickText) sessionStorage.setItem(draftKey, quickText)
+      else sessionStorage.removeItem(draftKey)
+    } catch { /* The composer still works without browser storage. */ }
+  }, [draftKey, quickText])
   const quickRef = useRef<HTMLTextAreaElement>(null)
   const [editing, setEditing] = useState<{ idea: Idea; text: string } | null>(null)
   const [selectedState, setSelectedId] = useState<string | null>(null)

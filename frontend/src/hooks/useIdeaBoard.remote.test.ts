@@ -60,7 +60,7 @@ describe('useIdeaBoard remote synchronization', () => {
     const { result } = renderHook(() => useIdeaBoard())
     const idea = result.current.board.ideas[0]
 
-    await act(async () => { await result.current.deleteIdea(idea) })
+    await act(async () => { expect(await result.current.deleteIdea(idea)).toBe(false) })
 
     expect(result.current.board.ideas).toContainEqual(idea)
     expect(result.current.syncState).toBe('error')

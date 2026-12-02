@@ -4,6 +4,7 @@ import type { Board, SyncState } from '../types'
 import { LogoMark, NoteIcon, PanelIcon, PlusIcon, SearchIcon, StackIcon } from './Icons'
 
 interface SidebarProps {
+  onLogout?: () => void
   previousBoards: Board[]
   onCreate: (title: string) => Promise<void>
   onSwitch: (id: string) => void
@@ -22,7 +23,7 @@ interface SidebarProps {
 
 const syncLabels: Record<SyncState, string> = { local: '이 브라우저에 저장', syncing: '저장하는 중', synced: '서버에 저장됨', error: '저장 문제 있음' }
 
-export function Sidebar({ previousBoards, onCreate, onSwitch, navigationError, boardTitle, ideaCount, syncState, syncMessage, remoteEnabled, locked, onHide, onOpenSearch, onOpenBulk, onReload }: SidebarProps) {
+export function Sidebar({ onLogout, previousBoards, onCreate, onSwitch, navigationError, boardTitle, ideaCount, syncState, syncMessage, remoteEnabled, locked, onHide, onOpenSearch, onOpenBulk, onReload }: SidebarProps) {
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState('')
   const [error, setError] = useState('')
@@ -72,6 +73,8 @@ export function Sidebar({ previousBoards, onCreate, onSwitch, navigationError, b
           <div><button className="button secondary compact" type="button" disabled={creating} onClick={cancel}>취소</button>
             <button className="button primary compact" type="submit" disabled={busy}>{creating ? '만드는 중…' : '만들기'}</button></div>
         </form>}
+        {onLogout && <a className="sidebar-link" href="#boards">내 보드</a>}
+        {onLogout && <a className="sidebar-link" href="#account">계정 설정</a>}
         <button type="button" className="sidebar-link" onClick={onOpenSearch}><SearchIcon />검색</button>
         <button type="button" className="sidebar-link" disabled={locked} onClick={onOpenBulk}><StackIcon />여러 개 입력</button>
       </nav>
@@ -84,6 +87,7 @@ export function Sidebar({ previousBoards, onCreate, onSwitch, navigationError, b
         {navigationError && <span className="field-error" role="alert">{navigationError}</span>}
       </div>
       <span className="sidebar-spacer" />
+      {onLogout && <button className="sidebar-link" disabled={busy} onClick={onLogout}>로그아웃</button>}
       <div className="sidebar-sync">
         <span className={`sync-chip sync-${syncState}`} role="status" aria-busy={syncState === 'syncing'} title={syncMessage}><span className="sync-dot" aria-hidden="true" />{syncLabels[syncState]}</span>
         {remoteEnabled ? <button className="button secondary compact" type="button" disabled={syncState === 'syncing' || locked} onClick={onReload}>서버에서 새로고침</button> : null}

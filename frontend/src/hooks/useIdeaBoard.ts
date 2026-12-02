@@ -40,7 +40,7 @@ export const analysisNoticeFor = (summary: AnalysisSummary | null): string | nul
   return null
 }
 
-export const useIdeaBoard = (selected?: Board) => {
+export const useIdeaBoard = (selected?: Board, storageScope = scope) => {
   const [board, dispatch] = useReducer(boardReducer, selected, (initial) => initial ?? initialBoard())
   const [syncState, setSyncState] = useState<SyncState>('local')
   const [analyzing, setAnalyzing] = useState(false)
@@ -64,7 +64,7 @@ export const useIdeaBoard = (selected?: Board) => {
 
   useEffect(() => {
     try {
-      saveBoard(board, scope)
+      saveBoard(board, storageScope)
     } catch {
       const messageTimer = window.setTimeout(() => {
         setSyncState('error')
@@ -72,7 +72,7 @@ export const useIdeaBoard = (selected?: Board) => {
       }, 0)
       return () => window.clearTimeout(messageTimer)
     }
-  }, [board])
+  }, [board, storageScope])
 
   const remoteTask = useCallback(async (
     task: (api: ApiClient) => Promise<void>,
@@ -149,7 +149,7 @@ export const useIdeaBoard = (selected?: Board) => {
   }, [remoteTask])
 
   const deleteIdea = useCallback(async (idea: Idea) => {
-    if (analyzingRef.current) return
+    if (analyzingRef.current) return false
     const originalIndex = boardRef.current.ideas.findIndex((item) => item.id === idea.id)
     dispatch({ type: 'idea/delete', id: idea.id })
     const deleted = await remoteTask(async (api) => {
@@ -162,6 +162,7 @@ export const useIdeaBoard = (selected?: Board) => {
       dispatch({ type: 'idea/restore', idea, index: originalIndex })
       setSyncMessage('서버 삭제에 실패해 카드를 원래 위치로 복구했습니다.')
     }
+    return deleted
   }, [remoteTask])
 
   const toggleFavorite = useCallback((id: string) => dispatch({ type: 'idea/favorite', id }), [])

@@ -23,6 +23,8 @@ class ApiTests(unittest.TestCase):
         self.path = Path(self.temp.name) / "test.sqlite3"
         self.client = TestClient(create_app(self.path))
         self.client.__enter__()
+        account = self.client.post("/auth/signup", json={"email": "sample@example.test", "password": "local-testing"}).json()
+        self.client.delete(f"/boards/{account['boards'][0]['id']}")
         self.addCleanup(self.client.__exit__, None, None, None)
 
     def test_board_and_idea_lifecycle(self):
@@ -39,6 +41,7 @@ class ApiTests(unittest.TestCase):
         idea_id = idea['id']
         self.assertEqual(self.client.patch(f'/boards/{board_id}/ideas/{idea_id}', json={'text': '소셜 로그인'}).json()['text'], '소셜 로그인')
         with TestClient(create_app(self.path)) as restarted:
+            restarted.cookies.update(self.client.cookies)
             self.assertEqual(restarted.get(f'/boards/{board_id}').json()['ideas'][0]['text'], '소셜 로그인')
         self.assertEqual(self.client.delete(f'/boards/{board_id}/ideas/{idea_id}').status_code, 204)
         self.assertEqual(self.client.delete(f'/boards/{board_id}').status_code, 204)
@@ -96,6 +99,7 @@ class ApiTests(unittest.TestCase):
         self.assertIs(moved.json()["assignment_is_manual"], True)
 
         with TestClient(create_app(self.path)) as restarted:
+            restarted.cookies.update(self.client.cookies)
             board = restarted.get(board_url).json()
             self.assertEqual(board["groups"][0]["name"], "계정 기능")
             self.assertEqual(board["ideas"][0]["group_id"], group_id)
@@ -187,6 +191,7 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(again, result)
             model.assert_not_called()
         with TestClient(create_app(self.path)) as restarted:
+            restarted.cookies.update(self.client.cookies)
             self.assertEqual(restarted.get(url).json(), result)
 
     def test_analysis_summary_includes_card_added_before_analysis_snapshot(self):

@@ -92,3 +92,18 @@ python -m backend.benchmark_grouping_providers --input .agents/skills/idea-hub-g
 ```
 
 분석 중 화면은 `GET /boards/{board_id}/analysis-status`를 짧게 조회해 `preparing`, `gemini`, `groq`, `local`, `saving` 단계를 표시합니다. 이 상태는 실행 중인 서버 메모리에만 보관하며 분석 결과와 카드 배정은 기존처럼 SQLite에 저장합니다.
+
+## 로그인과 팀 시연
+
+서버 연결 모드에서는 먼저 회원가입하거나 로그인합니다. 인증 경로는
+`POST /auth/signup`, `POST /auth/login`, `GET /auth/session`,
+`POST /auth/logout`입니다. 가입과 로그인에는 `email`, `password`를 JSON으로 보냅니다.
+서버는 HttpOnly 세션 쿠키로 각 계정의 보드를 구분합니다. 인증 도입 전의 보드는 기존 DB에 보존됩니다.
+
+원격 팀 시연에는 프런트엔드를 `VITE_API_BASE_URL=/api`로 빌드하고,
+별도 `IDEA_HUB_DATABASE` 경로를 설정합니다. 같은 PC에서
+`python -m uvicorn deploy.server:app --host 127.0.0.1 --port 18761`과
+`cloudflared tunnel --url http://127.0.0.1:18761`을 실행한 뒤 HTTPS 링크를 공유합니다.
+터널을 종료하면 외부 접속이 닫힙니다. 재실행하면 새 링크가 발급되며
+같은 DB 경로를 사용하면 계정과 메모가 유지됩니다. 분석 버튼을 누르면
+보드 제목과 메모 본문이 설정된 AI 제공업체로 전달되므로 공개 가능한 예시를 사용하세요.

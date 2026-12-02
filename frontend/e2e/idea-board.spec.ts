@@ -222,7 +222,8 @@ test('classify, rename a topic, move cards and keep the changes after a reload',
 })
 
 test('a failed analysis keeps the board and offers a retry', async ({ page }) => {
-  const api = await fakeApi(page, { analyzeStatus: 503 })
+  const options = { analyzeStatus: 503 }
+  const api = await fakeApi(page, options)
   await page.reload()
   await expect(quick(page)).toBeFocused()
   await page.keyboard.type('그대로 남을 메모')
@@ -235,6 +236,9 @@ test('a failed analysis keeps the board and offers a retry', async ({ page }) =>
   await expect(alert.getByRole('button', { name: '다시 시도' })).toBeEnabled()
   await expect(note(page, '그대로 남을 메모')).toBeVisible()
   await expect(page.getByRole('tab', { name: '카드' })).toHaveAttribute('aria-selected', 'true')
+  options.analyzeStatus = 200
+  await alert.getByRole('button', { name: '다시 시도' }).click()
+  await expect(page.getByRole('tab', { name: '분류' })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('bulk input and search highlight memos', async ({ page, isMobile }) => {

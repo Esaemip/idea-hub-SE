@@ -59,3 +59,25 @@ BEGIN
         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
     WHERE board_id = OLD.board_id AND group_id = OLD.id;
 END;
+
+CREATE TABLE IF NOT EXISTS accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS board_owners (
+    board_id INTEGER PRIMARY KEY REFERENCES boards(id) ON DELETE CASCADE,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS owned_boards ON board_owners(account_id);
+CREATE TABLE IF NOT EXISTS sessions (
+    digest TEXT PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    expires INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS account_profiles (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    recovery_digest TEXT NOT NULL
+);

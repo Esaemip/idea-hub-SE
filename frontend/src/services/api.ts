@@ -165,12 +165,13 @@ const readErrorDetail = (body: unknown): string | null => {
   return null
 }
 
-const request = async <T>(baseUrl: string, path: string, init?: RequestInit, options: RequestOptions = {}): Promise<T> => {
+export const request = async <T>(baseUrl: string, path: string, init?: RequestInit, options: RequestOptions = {}): Promise<T> => {
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), options.timeoutMs ?? REQUEST_TIMEOUT_MS)
   let response: Response
   try {
     response = await fetch(`${baseUrl}${path}`, {
+      credentials: 'include',
       ...init,
       signal: init?.signal ?? controller.signal,
       headers: init?.body ? { 'Content-Type': 'application/json', ...init.headers } : init?.headers,
@@ -184,6 +185,7 @@ const request = async <T>(baseUrl: string, path: string, init?: RequestInit, opt
     window.clearTimeout(timeout)
   }
   if (!response.ok) {
+    if (response.status === 401 && (path.startsWith('/boards') || path.startsWith('/auth/security/') || path === '/auth/profile')) window.dispatchEvent(new Event('session-expired'))
     let message = '서버 요청을 처리하지 못했어요.'
     try {
       const detail = readErrorDetail(await response.json())

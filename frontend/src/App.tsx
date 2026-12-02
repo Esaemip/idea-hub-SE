@@ -6,10 +6,10 @@ import { AlertIcon, CloseIcon, MissingIcon, OfflineIcon, SearchIcon, SparkIcon }
 import { Sidebar } from './components/Sidebar'
 import { ToolPanel, type CanvasTool } from './components/ToolPanel'
 import { DEFAULT_ZOOM_INDEX, ZOOM_STEPS, movePositionsToServerIds, positionKey, type SavedPosition } from './domain/layout'
-import { initialBoard, scope, useIdeaBoard, type BoardLoadState } from './hooks/useIdeaBoard'
+import { initialBoard, scope as defaultScope, useIdeaBoard, type BoardLoadState } from './hooks/useIdeaBoard'
 import { loadPositions, savePositions } from './services/positions'
 import { createId } from './domain/board'
-import { readSavedBoard, recentBoards, saveBoard, selectBoard } from './services/storage'
+import { loadSelectedBoard, readSavedBoard, recentBoards, saveBoard, selectBoard } from './services/storage'
 import type { Board, Idea } from './types'
 import type { AnalysisStage } from './services/api'
 
@@ -29,14 +29,33 @@ const analysisStageLabel = (stage: AnalysisStage | null) => {
   return '분석을 준비하고 있어요'
 }
 
-export default function App() {
-  const [selected, setSelected] = useState(initialBoard)
-  return <BoardScreen key={selected.id} selected={selected} onSelect={setSelected} />
+interface AccountBoards {
+  scope?: string
+  initialId?: number
+  ownedBoards?: Board[]
+  onLogout?: () => void
 }
 
-function BoardScreen({ selected, onSelect }: { selected: Board; onSelect: (board: Board) => void }) {
-  const controller = useIdeaBoard(selected)
-  const [previousBoards] = useState(() => recentBoards(scope).filter(item => item.id !== selected.id))
+export default function App({ scope = defaultScope, ownedBoards, initialId, onLogout }: AccountBoards) {
+  const [catalog, setCatalog] = useState(ownedBoards)
+  const [selected, setSelected] = useState(() => {
+    if (!catalog?.length) return initialBoard()
+    const requested = catalog.find(board => board.serverId === initialId)
+    if (requested) return readSavedBoard(requested.id, scope) ?? requested
+    const saved = loadSelectedBoard(scope, catalog[0].serverId)
+    return catalog.some(board => board.id === saved.id) ? saved : catalog[0]
+  })
+  const activate = (next: Board) => {
+    setCatalog(list => list ? [...list.filter(board => board.id !== next.id), next] : list)
+    if (ownedBoards && next.serverId) history.replaceState(null, '', '#board/' + next.serverId)
+    setSelected(next)
+  }
+  return <BoardScreen key={selected.id} selected={selected} onSelect={activate} scope={scope} ownedBoards={catalog} onLogout={onLogout} />
+}
+
+function BoardScreen({ selected, onSelect, scope, ownedBoards, onLogout }: AccountBoards & { selected: Board; scope: string; onSelect: (board: Board) => void }) {
+  const controller = useIdeaBoard(selected, scope)
+  const [previousBoards] = useState(() => (ownedBoards ?? recentBoards(scope)).filter(item => item.id !== selected.id))
   const [navigationError, setNavigationError] = useState('')
 
   const activate = (next: Board) => {
@@ -59,7 +78,7 @@ function BoardScreen({ selected, onSelect }: { selected: Board; onSelect: (board
 
   const switchBoard = (id: string) => {
     try {
-      const next = readSavedBoard(id, scope)
+      const next = readSavedBoard(id, scope) ?? ownedBoards?.find(item => item.id === id)
       if (!next) throw new Error()
       activate(next)
     } catch {
@@ -114,7 +133,7 @@ function BoardScreen({ selected, onSelect }: { selected: Board; onSelect: (board
   }, [addIdeas])
 
   const deleteIdea = useCallback(async (idea: Idea) => {
-    await controller.deleteIdea(idea)
+    if (!await controller.deleteIdea(idea)) return
     setPositions((current) => {
       if (!current[positionKey(idea)] && !current[idea.id]) return current
       const next = { ...current }
@@ -135,7 +154,7 @@ function BoardScreen({ selected, onSelect }: { selected: Board; onSelect: (board
   const canAnalyze = remoteEnabled && loadState === 'ready' && !analyzing && board.ideas.length > 0
   const analyzeTitle = !remoteEnabled ? '서버 연결 후 사용할 수 있어요.'
     : board.ideas.length === 0 ? '메모를 먼저 적어 주세요.'
-      : '저장된 메모를 비슷한 주제끼리 묶어요.'
+      : '분류하면 보드 제목과 메모가 외부 AI로 전송될 수 있어요.'
   const toggleSearch = () => { setSearchOpen((value) => !value); setQuery('') }
   const showSaveError = syncState === 'error' && !analysisFailed && dismissedError !== syncMessage && loadState === 'ready'
   const noHit = hits !== null && hits.size === 0
@@ -144,6 +163,7 @@ function BoardScreen({ selected, onSelect }: { selected: Board; onSelect: (board
     <div className="board-shell">
       {sidebarOpen ? (
         <Sidebar
+          onLogout={onLogout}
           previousBoards={previousBoards}
           onCreate={createBoard}
           onSwitch={switchBoard}
@@ -163,6 +183,7 @@ function BoardScreen({ selected, onSelect }: { selected: Board; onSelect: (board
       <main className="board-area" aria-label={`${board.title} 보드`}>
         {loadState === 'ready' ? (
           <BoardCanvas
+            draftKey={scope + "/" + boardKey}
             view={view}
             ideas={board.ideas}
             groups={board.groups}
