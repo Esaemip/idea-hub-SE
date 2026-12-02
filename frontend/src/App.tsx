@@ -5,7 +5,7 @@ import { BulkInputDialog } from './components/BulkInputDialog'
 import { AlertIcon, CloseIcon, MissingIcon, OfflineIcon, SearchIcon, SparkIcon } from './components/Icons'
 import { Sidebar } from './components/Sidebar'
 import { ToolPanel, type CanvasTool } from './components/ToolPanel'
-import { DEFAULT_ZOOM_INDEX, ZOOM_STEPS, movePositionsToServerIds, positionKey, type Point } from './domain/layout'
+import { DEFAULT_ZOOM_INDEX, ZOOM_STEPS, movePositionsToServerIds, positionKey, type SavedPosition } from './domain/layout'
 import { useIdeaBoard, type BoardLoadState } from './hooks/useIdeaBoard'
 import { loadPositions, savePositions } from './services/positions'
 import type { Idea } from './types'
@@ -36,6 +36,9 @@ export default function App() {
   const [view, setView] = useState<BoardView>('cards')
   const [tool, setTool] = useState<CanvasTool>('select')
   const [zoomIndex, setZoomIndex] = useState(narrow ? 0 : DEFAULT_ZOOM_INDEX)
+  const stepZoom = useCallback((direction: number) => {
+    setZoomIndex(index => Math.max(0, Math.min(ZOOM_STEPS.length - 1, index + direction)))
+  }, [])
   const [sidebarOpen, setSidebarOpen] = useState(!narrow)
   const [toolsOpen, setToolsOpen] = useState(!narrow)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -44,7 +47,7 @@ export default function App() {
   const [analysisFailed, setAnalysisFailed] = useState(false)
   const [dismissedError, setDismissedError] = useState<string | null>(null)
   const boardKey = board.serverId !== undefined ? `server-${board.serverId}` : board.id
-  const [positions, setPositions] = useState<Record<string, Point>>(() => loadPositions(boardKey))
+  const [positions, setPositions] = useState<Record<string, SavedPosition>>(() => loadPositions(boardKey))
 
 
   // Open the server board as soon as the screen loads.
@@ -125,13 +128,14 @@ export default function App() {
             classified={classified}
             savedPositions={storedPositions}
             zoom={ZOOM_STEPS[zoomIndex]}
+            onZoomStep={stepZoom}
             topOffset={narrow ? 124 : 72}
             tool={tool}
             hits={hits}
             locked={analyzing}
             lastQuickId={lastQuickId}
             onCreate={createQuickMemo}
-            onPosition={(idea, point) => setPositions(current => ({ ...current, [positionKey(idea)]: point }))}
+            onPlace={changes => setPositions(current => ({ ...current, ...changes }))}
             onUpdate={controller.updateIdea}
             onDelete={deleteIdea}
             onFavorite={controller.toggleFavorite}
@@ -160,8 +164,8 @@ export default function App() {
           onAnalyze={() => { void analyze() }}
           onToggleSearch={toggleSearch}
           onQueryChange={setQuery}
-          onZoomIn={() => setZoomIndex((index) => Math.min(index + 1, ZOOM_STEPS.length - 1))}
-          onZoomOut={() => setZoomIndex((index) => Math.max(index - 1, 0))}
+          onZoomIn={() => stepZoom(1)}
+          onZoomOut={() => stepZoom(-1)}
           onZoomReset={() => setZoomIndex(DEFAULT_ZOOM_INDEX)}
         />
         {loadState === 'ready' ? <ToolPanel open={toolsOpen} tool={tool} onToggle={() => setToolsOpen((value) => !value)} onPick={setTool} /> : null}

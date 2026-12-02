@@ -75,6 +75,73 @@ test('reposition a memo and keep the position when writing or reloading', async 
   await expect(card).toHaveCSS('left', (startX + 100) + 'px')
 })
 
+test('drag onto free space or swap with one highlighted card, keeping other notes still', async ({ page }) => {
+  await fakeApi(page)
+  await page.reload()
+  const titles = ['마감 알림', '강의 검색', '식단 확인', '팀 일정']
+  for (const title of titles) {
+    await quick(page).fill(title)
+    await quick(page).press('Enter')
+  }
+  const positions = () => Promise.all(titles.map(title => note(page, title).locator('..').evaluate(
+    el => [(el as HTMLElement).offsetLeft, (el as HTMLElement).offsetTop])))
+  const first = await positions()
+  const center = async (title: string) => {
+    const rect = (await note(page, title).boundingBox())!
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+  }
+  const a = await center(titles[0])
+  await page.mouse.move(a.x, a.y)
+  await page.mouse.down()
+  await page.mouse.move(a.x, a.y + 210, { steps: 8 })
+  await page.mouse.up()
+  const moved = await positions()
+  expect(moved[0]).not.toEqual(first[0])
+  expect(moved.slice(1)).toEqual(first.slice(1))
+  const source = await center(titles[0])
+  const target = await center(titles[2])
+  await page.mouse.move(source.x, source.y)
+  await page.mouse.down()
+  await page.mouse.move(target.x, target.y, { steps: 12 })
+  await expect(note(page, titles[2]).locator('..')).toHaveClass(/swap-target/)
+  await page.mouse.up()
+  const swapped = [moved[2], moved[1], moved[0], moved[3]]
+  expect(await positions()).toEqual(swapped)
+  await quick(page).fill('추가 아이디어')
+  await quick(page).press('Enter')
+  await page.reload()
+  expect(await positions()).toEqual(swapped)
+})
+
+test('use the full desktop width and share zoom between Ctrl+wheel and the toolbar', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 960 })
+  await fakeApi(page)
+  await page.reload()
+  for (let i = 1; i <= 12; i++) {
+    await quick(page).fill('배치 확인 ' + i)
+    await quick(page).press('Enter')
+  }
+  const card = (i: number) => note(page, '배치 확인 ' + i).locator('..')
+  await expect(card(10)).toHaveCSS('top', '40px')
+  await expect(card(11)).toHaveCSS('top', '252px')
+  const before = (await card(10).boundingBox())!
+  const pointer = { x: before.x + before.width / 2, y: before.y + before.height / 2 }
+  await page.mouse.move(pointer.x, pointer.y)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -120)
+  await expect(page.locator('.zoom-label')).toHaveText('85%')
+  const after = (await card(10).boundingBox())!
+  expect(Math.abs(after.x + after.width / 2 - pointer.x)).toBeLessThan(3)
+  expect(Math.abs(after.y + after.height / 2 - pointer.y)).toBeLessThan(3)
+  await page.mouse.wheel(0, 120)
+  await page.keyboard.up('Control')
+  await expect(page.locator('.zoom-label')).toHaveText('70%')
+  await page.getByRole('button', { name: '확대', exact: true }).click()
+  await expect(page.locator('.zoom-label')).toHaveText('85%')
+  await page.getByRole('button', { name: '축소', exact: true }).click()
+  await expect(page.locator('.zoom-label')).toHaveText('70%')
+})
+
 test('continue writing on a busy board without moving the viewport or analyzing', async ({ page }) => {
   const api = await fakeApi(page)
   await page.reload()

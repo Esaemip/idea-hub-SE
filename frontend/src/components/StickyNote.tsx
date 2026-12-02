@@ -11,6 +11,8 @@ interface StickyNoteProps {
   paper: string
   rotate: number
   selected: boolean
+  moving: boolean
+  swapTarget: boolean
   highlighted: boolean
   dimmed: boolean
   pinned: boolean
@@ -34,15 +36,15 @@ export const StickyNote = memo(function StickyNote(props: StickyNoteProps) {
     minHeight: variant === 'card' ? box.h : undefined,
     background: paper,
     boxShadow: shadow,
-    opacity: box.hidden ? 0 : dimmed ? 0.22 : 1,
-    pointerEvents: box.hidden ? 'none' : 'auto',
+    opacity: box.hidden ? 0 : dimmed ? 0.22 : props.moving ? 0.72 : 1,
+    pointerEvents: box.hidden || props.moving ? 'none' : 'auto',
     transform: `rotate(${selected ? 0 : rotate}deg)`,
-    zIndex: selected ? 4 : 2,
+    zIndex: props.moving ? 5 : selected ? 4 : 2,
   }
 
   return (
     <div
-      className={`sticky-note ${variant}`}
+      className={`sticky-note ${variant}${props.swapTarget ? ' swap-target' : ''}`}
       style={style}
       data-idea-id={idea.id}
       draggable={draggable && !locked}

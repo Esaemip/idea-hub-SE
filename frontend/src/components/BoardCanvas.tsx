@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { MAX_GROUP_NAME_LENGTH, MAX_IDEA_LENGTH, hasVisibleText, validateGroupName } from '../domain/board'
 import {
   NOTE_WIDTH, ROW_NOTE_HEIGHT, ROW_NOTE_WIDTH, UNCLASSIFIED_THEME, WORLD_WIDTH, YELLOW_PAPER,
-  canvasHeight, layoutNotes, tilt, topicTheme,
-  type Point, type TopicTheme,
+  canvasHeight, columnsForWidth, layoutNotes, positionKey, tilt, topicTheme, ZOOM_STEPS,
+  type Point, type SavedPosition, type TopicTheme,
 } from '../domain/layout'
 import type { Idea, IdeaGroup } from '../types'
 import { AddGroupForm } from './AddGroupForm'
@@ -18,8 +18,9 @@ interface BoardCanvasProps {
   ideas: Idea[]
   groups: IdeaGroup[]
   classified: boolean
-  savedPositions: Record<string, Point>
+  savedPositions: Record<string, SavedPosition>
   zoom: number
+  onZoomStep: (direction: number) => void
   /** Space kept free above the canvas for the floating top bar (it wraps to two lines on phones). */
   topOffset: number
   tool: CanvasTool
@@ -27,7 +28,7 @@ interface BoardCanvasProps {
   locked: boolean
   lastQuickId: string | null
   onCreate: (text: string) => void
-  onPosition: (idea: Idea, at: Point) => void
+  onPlace: (changes: Record<string, SavedPosition>) => void
   onUpdate: (idea: Idea, text: string) => Promise<void>
   onDelete: (idea: Idea) => Promise<void>
   onFavorite: (id: string) => void
@@ -74,7 +75,7 @@ export function BoardCanvas(props: BoardCanvasProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const worldRef = useRef<HTMLDivElement>(null)
   const [camera, setCamera] = useState<Point>({ x: 0, y: 0 })
-  const [dragged, setDragged] = useState<(Point & { id: string }) | null>(null)
+  const [dragged, setDragged] = useState<(Point & { id: string; swapId?: string }) | null>(null)
   const gesture = useRef<{ pointer: number; start: Point; origin: Point; idea?: Idea; moved: boolean } | null>(null)
   const suppressClick = useRef(false)
   const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
@@ -92,8 +93,46 @@ export function BoardCanvas(props: BoardCanvasProps) {
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
-  const columns = Math.max(1, Math.min(5, Math.floor((viewport.width - 74) / ((NOTE_WIDTH + 12) * zoom))))
+  const columns = columnsForWidth(viewport.width - WORLD_LEFT - 76, zoom)
   const notes = useMemo(() => layoutNotes(ideas, savedPositions, columns), [ideas, savedPositions, columns])
+  const wheelAnchor = useRef<{ screen: Point; offset: Point; cardId?: string } | null>(null)
+  const { onZoomStep } = props
+  useEffect(() => {
+    const canvas = scrollRef.current
+    if (!canvas) return
+    const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return
+      event.preventDefault()
+      const direction = -Math.sign(event.deltaY)
+      if (!direction || (direction > 0 && zoom === ZOOM_STEPS[ZOOM_STEPS.length - 1])
+        || (direction < 0 && zoom === ZOOM_STEPS[0])) return
+      const world = worldRef.current
+      if (isCards && world) {
+        const rect = world.getBoundingClientRect()
+        const bounds = canvas.getBoundingClientRect()
+        const cardId = (event.target as Element).closest<HTMLElement>('[data-idea-id]')?.dataset.ideaId
+        const card = cardId ? notes.get(cardId) : undefined
+        wheelAnchor.current = {
+          screen: { x: event.clientX - bounds.left, y: event.clientY - bounds.top },
+          offset: { x: (event.clientX - rect.left) / zoom - (card?.x ?? 0), y: (event.clientY - rect.top) / zoom - (card?.y ?? 0) },
+          cardId,
+        }
+      }
+      onZoomStep(direction)
+    }
+    canvas.addEventListener('wheel', wheel, { passive: false })
+    return () => canvas.removeEventListener('wheel', wheel)
+  }, [isCards, zoom, notes, onZoomStep])
+  useLayoutEffect(() => {
+    const anchor = wheelAnchor.current
+    if (!anchor) return
+    wheelAnchor.current = null
+    const card = anchor.cardId ? notes.get(anchor.cardId) : undefined
+    setCamera({
+      x: anchor.screen.x - WORLD_LEFT - (anchor.offset.x + (card?.x ?? 0)) * zoom,
+      y: anchor.screen.y - WORLD_TOP - (anchor.offset.y + (card?.y ?? 0)) * zoom,
+    })
+  }, [zoom, notes, WORLD_TOP])
 
   // Topic rows: every saved group, then 미분류 at the bottom like the design.
   const rows = useMemo(() => {
@@ -161,6 +200,12 @@ export function BoardCanvas(props: BoardCanvasProps) {
     }
     if (event.target === event.currentTarget) setSelectedId(null)
   }
+  const dropTarget = (x: number, y: number, movingId: string) => {
+    const hit = document.elementFromPoint(x, y)
+    if (!worldRef.current?.contains(hit)) return undefined
+    const id = hit?.closest<HTMLElement>('[data-idea-id]')?.dataset.ideaId
+    return id === movingId ? undefined : id
+  }
   const onWorldPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const active = gesture.current
     if (active && active.pointer === event.pointerId) {
@@ -172,7 +217,8 @@ export function BoardCanvas(props: BoardCanvasProps) {
         active.moved = true
         setSelectedId(null)
       }
-      if (active.idea) setDragged({ id: active.idea.id, x: active.origin.x + dx / zoom, y: active.origin.y + dy / zoom })
+      if (active.idea) setDragged({ id: active.idea.id, x: active.origin.x + dx / zoom, y: active.origin.y + dy / zoom,
+        swapId: dropTarget(event.clientX, event.clientY, active.idea.id) })
       else setCamera({ x: active.origin.x + dx, y: active.origin.y + dy })
       return
     }
@@ -186,10 +232,21 @@ export function BoardCanvas(props: BoardCanvasProps) {
     if (active.moved && !active.idea && event.type === 'pointerup') {
       setCamera({ x: active.origin.x + event.clientX - active.start.x, y: active.origin.y + event.clientY - active.start.y })
     } else if (active.moved && active.idea && event.type === 'pointerup' && !locked) {
-      props.onPosition(active.idea, {
+      const swapId = dropTarget(event.clientX, event.clientY, active.idea.id)
+      const changes: Record<string, SavedPosition> = {}
+      const destination = swapId ? notes.get(swapId) : undefined
+      const point = destination ?? {
         x: Math.round(active.origin.x + (event.clientX - active.start.x) / zoom),
         y: Math.round(active.origin.y + (event.clientY - active.start.y) / zoom),
-      })
+      }
+      for (const idea of ideas) {
+        const key = positionKey(idea)
+        const box = notes.get(idea.id)
+        if (idea.id === active.idea.id) changes[key] = { x: point.x, y: point.y }
+        else if (idea.id === swapId) changes[key] = { x: active.origin.x, y: active.origin.y }
+        else if (box?.slot !== undefined) changes[key] = { slot: box.slot, columns }
+      }
+      props.onPlace(changes)
     }
     suppressClick.current = active.moved
     gesture.current = null
@@ -292,8 +349,18 @@ export function BoardCanvas(props: BoardCanvasProps) {
   const last = props.lastQuickId ? notes.get(props.lastQuickId) : undefined
   const lastX = last ? WORLD_LEFT + camera.x + last.x * zoom : 0
   const lastY = last ? WORLD_TOP + camera.y + last.y * zoom : 0
+  const composerRef = useRef<HTMLFormElement>(null)
+  const [composerHeight, setComposerHeight] = useState(112)
+  const composerVisible = isCards || Boolean(editing)
+  useLayoutEffect(() => {
+    const form = composerRef.current
+    if (!form || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => setComposerHeight(form.offsetHeight))
+    observer.observe(form)
+    return () => observer.disconnect()
+  }, [composerVisible])
   const lastOutside = last && (lastX < 0 || lastY < WORLD_TOP || lastX + NOTE_WIDTH * zoom > viewport.width
-    || lastY + last.h * zoom > viewport.height - 80)
+    || lastY + last.h * zoom > viewport.height - composerHeight - 20)
   const submitQuick = () => {
     if (locked || !hasVisibleText(editing?.text ?? quickText)) return
     if (editing) {
@@ -395,6 +462,8 @@ export function BoardCanvas(props: BoardCanvasProps) {
                 paper={paper}
                 rotate={tilt(idea.id) * (isCards ? 1 : 0.6)}
                 selected={selectedId === idea.id}
+                moving={isCards && dragged?.id === idea.id}
+                swapTarget={isCards && dragged?.swapId === idea.id}
                 highlighted={Boolean(hits?.has(idea.id))}
                 dimmed={Boolean(hits && !hits.has(idea.id))}
                 pinned={!isCards && idea.assignmentIsManual && idea.groupId !== null}
@@ -410,13 +479,12 @@ export function BoardCanvas(props: BoardCanvasProps) {
         {toolbar}
       </div>
     </div>
-      {isCards || editing ? (
-        <form className="quick-memo" onSubmit={event => { event.preventDefault(); submitQuick() }}>
+      {composerVisible ? (
+        <form ref={composerRef} className="quick-memo" onSubmit={event => { event.preventDefault(); submitQuick() }}>
           {!editing && lastOutside && <button className="quick-locate" type="button" onClick={() => {
             setCamera({ x: (viewport.width - NOTE_WIDTH * zoom) / 2 - WORLD_LEFT - last.x * zoom,
               y: (viewport.height - last.h * zoom) / 2 - WORLD_TOP - last.y * zoom })
           }}>방금 쓴 메모 보기</button>}
-          <label htmlFor="quick-memo-text">{editing ? '메모 고치기' : '빠른 메모'}</label>
           <textarea id="quick-memo-text" ref={quickRef} rows={1} autoFocus={ideas.length === 0}
             value={editing?.text ?? quickText} disabled={locked} maxLength={MAX_IDEA_LENGTH} placeholder="생각을 적어 보세요…" aria-describedby="quick-memo-help"
             onChange={event => editing ? setEditing({ ...editing, text: event.target.value }) : setQuickText(event.target.value)}
@@ -427,9 +495,14 @@ export function BoardCanvas(props: BoardCanvasProps) {
                 submitQuick()
               }
             }} />
-          <span className="composer-help" id="quick-memo-help">Shift+Enter 줄바꿈</span>
-          {editing && <button className="button ghost compact" type="button" onClick={() => setEditing(null)}>취소</button>}
-          <button className="quick-send" type="submit" aria-label={editing ? "수정 저장" : "메모 추가"} title={editing ? "수정 저장 (Enter)" : "메모 추가 (Enter)"} disabled={locked || !hasVisibleText(editing?.text ?? quickText)}>↑</button>
+          <div className="composer-actions">
+            <label htmlFor="quick-memo-text"><PencilIcon />{editing ? '메모 고치기' : '빠른 메모'}</label>
+            <span className="composer-help" id="quick-memo-help"><kbd>Shift</kbd> + <kbd>Enter</kbd> 줄바꿈</span>
+            {editing && <button className="button ghost compact" type="button" onClick={() => setEditing(null)}>취소</button>}
+            <button className="quick-send" type="submit" aria-label={editing ? "수정 저장" : "메모 추가"} title={editing ? "수정 저장 (Enter)" : "메모 추가 (Enter)"} disabled={locked || !hasVisibleText(editing?.text ?? quickText)}>
+              {editing ? '저장' : '추가'} <span aria-hidden="true">↑</span>
+            </button>
+          </div>
         </form>
       ) : null}
     </>
