@@ -8,11 +8,46 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import statistics
 import time
 
+import httpx
+
 from backend.analysis_service import _validate
 from backend.grouping_strategies import _compact_request, _gemini, _groq
+
+
+def safe_provider_code(response):
+    """Return a short machine-readable code without exposing response text."""
+    try:
+        payload = response.json()
+    except (TypeError, ValueError):
+        return None
+    error = payload.get("error", {}) if isinstance(payload, dict) else {}
+    if not isinstance(error, dict):
+        return None
+    for key in ("status", "code", "type"):
+        value = error.get(key)
+        if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", value):
+            return value
+    return None
+
+
+def safe_error_category(response):
+    """Classify common provider errors without returning the provider's message."""
+    message = response.text.lower()
+    if "api key" in message and any(word in message for word in ("invalid", "not valid", "incorrect")):
+        return "invalid_api_key"
+    if "model" in message and any(word in message for word in ("decommission", "retired", "shutdown")):
+        return "model_decommissioned"
+    if "model" in message and any(word in message for word in ("not found", "does not exist", "not available")):
+        return "model_unavailable"
+    if "billing" in message or "payment" in message:
+        return "billing_required"
+    if "quota" in message or "rate limit" in message:
+        return "quota_or_rate_limit"
+    return "invalid_request"
 
 
 def percentile(values, ratio):
@@ -29,7 +64,19 @@ def benchmark(label, provider, key, request, runs):
         try:
             result = provider(payload, key)
             _validate(result, request["board_id"], request["groups"], request["target_idea_ids"])
-        except Exception as exc:  # Output only the exception class; provider bodies may contain user data.
+        except httpx.HTTPStatusError as exc:
+            # Status codes are enough for diagnosis; never expose provider response bodies.
+            failure = {
+                "run": index,
+                "error": type(exc).__name__,
+                "http_status": exc.response.status_code,
+            }
+            provider_code = safe_provider_code(exc.response)
+            if provider_code:
+                failure["provider_code"] = provider_code
+            failure["category"] = safe_error_category(exc.response)
+            failures.append(failure)
+        except Exception as exc:  # Output only the exception class; details may contain user data.
             failures.append({"run": index, "error": type(exc).__name__})
         else:
             durations.append(round((time.monotonic() - started) * 1000))
