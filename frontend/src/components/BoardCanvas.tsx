@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { MAX_GROUP_NAME_LENGTH, MAX_IDEA_LENGTH, hasVisibleText, validateGroupName } from '../domain/board'
 import {
   DRAFT_WIDTH, NOTE_WIDTH, ROW_NOTE_HEIGHT, ROW_NOTE_WIDTH, UNCLASSIFIED_THEME, WORLD_WIDTH, YELLOW_PAPER,
-  canvasHeight, draftHeight, layoutNotes, nextFreeSlot, noteHeight, overlaps, tilt, topicTheme,
+  canvasHeight, draftHeight, layoutNotes, tilt, topicTheme,
   type Point, type TopicTheme,
 } from '../domain/layout'
 import type { Idea, IdeaGroup } from '../types'
@@ -25,9 +25,9 @@ interface BoardCanvasProps {
   tool: CanvasTool
   hits: Set<string> | null
   locked: boolean
-  startWithDraft: boolean
+  lastQuickId: string | null
   onToolDone: () => void
-  onCreate: (text: string, at: Point) => void
+  onCreate: (text: string, at?: Point) => void
   onPosition: (idea: Idea, at: Point) => void
   onUpdate: (idea: Idea, text: string) => Promise<void>
   onDelete: (idea: Idea) => Promise<void>
@@ -58,10 +58,9 @@ export function BoardCanvas(props: BoardCanvasProps) {
   const { view, ideas, groups, classified, savedPositions, zoom, tool, hits, locked } = props
   const WORLD_TOP = props.topOffset
   const isCards = view === 'cards'
-  // An empty board opens with a draft already waiting at the first slot, like the design.
-  const [draft, setDraft] = useState<Draft | null>(() => props.startWithDraft && isCards && !locked
-    ? { key: 1, text: '', ...nextFreeSlot([...layoutNotes(ideas, savedPositions).values()]) }
-    : null)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [quickText, setQuickText] = useState('')
+  const quickRef = useRef<HTMLTextAreaElement>(null)
   const [editingState, setEditingId] = useState<string | null>(null)
   const [selectedState, setSelectedId] = useState<string | null>(null)
   const [shownView, setShownView] = useState(view)
@@ -91,7 +90,36 @@ export function BoardCanvas(props: BoardCanvasProps) {
 
   const themes = useMemo(() => new Map(groups.map((group, index) => [group.id, topicTheme(index)])), [groups])
   const themeOf = useCallback((groupId: string | null) => (groupId ? themes.get(groupId) : undefined) ?? UNCLASSIFIED_THEME, [themes])
-  const notes = useMemo(() => layoutNotes(ideas, savedPositions), [ideas, savedPositions])
+  const [heights, setHeights] = useState<Record<string, number>>({})
+  const [viewport, setViewport] = useState({ width: 0, height: 0 })
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const measure = () => setViewport({ width: el.clientWidth, height: el.clientHeight })
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  useLayoutEffect(() => {
+    if (!isCards) return
+    const cards = worldRef.current?.querySelectorAll<HTMLElement>('.sticky-note.card')
+    if (!cards) return
+    setHeights(previous => {
+      let next = previous
+      for (const card of cards) {
+        const id = card.dataset.ideaId!
+        const h = card.offsetHeight
+        if (id === selectedId || id === editingId || !h || h === previous[id]) continue
+        if (next === previous) next = { ...previous }
+        next[id] = h
+      }
+      return next
+    })
+  }, [ideas, isCards, selectedId, editingId])
+  const columns = Math.max(1, Math.min(5, Math.floor((viewport.width - 74) / ((NOTE_WIDTH + 12) * zoom))))
+  const notes = useMemo(() => layoutNotes(ideas, savedPositions, heights, columns), [ideas, savedPositions, heights, columns])
 
   // Topic rows: every saved group, then 미분류 at the bottom like the design.
   const rows = useMemo(() => {
@@ -132,14 +160,12 @@ export function BoardCanvas(props: BoardCanvasProps) {
   const worldHeight = isCards ? canvasHeight(notes.values(), draftBox) : Math.max(780, rows.bottom + 120)
 
   // ---- drafts (writing directly on the canvas) ----
-  const startDraft = useCallback((at?: Point) => {
-    const placed = [...notes.values()]
-    const point = at ?? nextFreeSlot(placed)
+  const startDraft = useCallback((point: Point) => {
     draftKey.current += 1
     setSelectedId(null)
     setEditingId(null)
     setDraft({ key: draftKey.current, text: '', ...point })
-  }, [notes])
+  }, [])
 
   useEffect(() => {
     if (!draft) return
@@ -155,26 +181,20 @@ export function BoardCanvas(props: BoardCanvasProps) {
     }
   }, [draft?.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const commitDraft = (continueWriting: boolean) => {
+  const commitDraft = () => {
     if (!draft || committing.current) return
     const text = draft.text.trim()
-    if (!hasVisibleText(text)) { if (!continueWriting) setDraft(null); return }
+    if (!hasVisibleText(text)) { setDraft(null); return }
     committing.current = true
     const at = { x: draft.x, y: draft.y }
     props.onCreate(text, at)
     committing.current = false
-    if (!continueWriting) { setDraft(null); return }
-    const placed = [...notes.values(), { ...at, h: noteHeight(text) }]
-    // Continue writing beside the last memo, skipping occupied positions.
-    let next: Point = { x: at.x + 234, y: at.y }
-    while (overlaps(placed, next)) next = { x: next.x + NOTE_WIDTH + 34, y: next.y }
-    draftKey.current += 1
-    setDraft({ key: draftKey.current, text: '', ...next })
+    setDraft(null)
   }
 
   const onDraftKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey && !isComposing(event)) { event.preventDefault(); commitDraft(true) }
-    else if (event.key === 'Escape') { event.preventDefault(); commitDraft(false) }
+    if (event.key === 'Enter' && !event.shiftKey && !isComposing(event)) { event.preventDefault(); commitDraft() }
+    else if (event.key === 'Escape') { event.preventDefault(); commitDraft() }
   }
 
   // ---- canvas pointer handling ----
@@ -339,6 +359,17 @@ export function BoardCanvas(props: BoardCanvasProps) {
 
   const showEmpty = isCards && ideas.length === 0 && !draft?.text.trim()
   const cursor = tool === 'hand' ? 'grab' : tool === 'memo' && isCards ? 'crosshair' : 'default'
+  const last = props.lastQuickId ? notes.get(props.lastQuickId) : undefined
+  const lastX = last ? WORLD_LEFT + camera.x + last.x * zoom : 0
+  const lastY = last ? WORLD_TOP + camera.y + last.y * zoom : 0
+  const lastOutside = last && (lastX < 0 || lastY < WORLD_TOP || lastX + NOTE_WIDTH * zoom > viewport.width
+    || lastY + last.h * zoom > viewport.height - 80)
+  const submitQuick = () => {
+    if (locked || !hasVisibleText(quickText)) return
+    props.onCreate(quickText.trim())
+    setQuickText('')
+    quickRef.current?.focus({ preventScroll: true })
+  }
 
   return (
     <div className={isCards ? 'canvas-scroll free-board' : 'canvas-scroll'} ref={scrollRef}>
@@ -455,7 +486,7 @@ export function BoardCanvas(props: BoardCanvasProps) {
                   placeholder="적고 Enter를 누르면 메모지가 돼요"
                   onChange={(event) => setDraft({ ...draft, text: event.target.value })}
                   onKeyDown={onDraftKeyDown}
-                  onBlur={() => commitDraft(false)}
+                  onBlur={commitDraft}
                 />
               </div>
               <div className="draft-hint" aria-hidden="true" style={{ left: draft.x + 8, top: draft.y + draftHeight(draft.text) + 8 }}>
@@ -466,6 +497,25 @@ export function BoardCanvas(props: BoardCanvasProps) {
         </div>
         {toolbar}
       </div>
+      {isCards ? (
+        <form className="quick-memo" onSubmit={event => { event.preventDefault(); submitQuick() }}>
+          {lastOutside && <button className="quick-locate" type="button" onClick={() => {
+            setCamera({ x: (viewport.width - NOTE_WIDTH * zoom) / 2 - WORLD_LEFT - last.x * zoom,
+              y: (viewport.height - last.h * zoom) / 2 - WORLD_TOP - last.y * zoom })
+          }}>방금 쓴 메모 보기</button>}
+          <label htmlFor="quick-memo-text">빠른 메모</label>
+          <textarea id="quick-memo-text" ref={quickRef} rows={1} autoFocus={ideas.length === 0}
+            value={quickText} disabled={locked} maxLength={MAX_IDEA_LENGTH} placeholder="아이디어 입력 · Shift+Enter 줄바꿈"
+            onChange={event => setQuickText(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Enter' && !event.shiftKey && !isComposing(event)) {
+                event.preventDefault()
+                submitQuick()
+              }
+            }} />
+          <button className="button primary compact" type="submit" disabled={locked || !hasVisibleText(quickText)}>추가</button>
+        </form>
+      ) : null}
     </div>
   )
 }

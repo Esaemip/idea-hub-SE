@@ -34,7 +34,7 @@ describe('writing on the canvas', () => {
     await renderApp()
 
     expect(screen.getByLabelText('빈 아이디어 보드')).toBeInTheDocument()
-    const draft = screen.getByLabelText('새 메모')
+    const draft = screen.getByLabelText('빠른 메모')
     expect(draft).toHaveFocus()
 
     await user.keyboard('첫 번째 메모{Enter}')
@@ -42,7 +42,7 @@ describe('writing on the canvas', () => {
     expect(screen.queryByLabelText('빈 아이디어 보드')).not.toBeInTheDocument()
 
     // The next draft is ready right away, so writing continues without clicking.
-    const next = screen.getByLabelText('새 메모')
+    const next = screen.getByLabelText('빠른 메모')
     expect(next).toHaveFocus()
     expect(next).toHaveValue('')
     await user.keyboard('두 번째{Shift>}{Enter}{/Shift}줄바꿈')
@@ -54,7 +54,7 @@ describe('writing on the canvas', () => {
   it('does not paste while a Korean syllable is still being composed', async () => {
     emptyBoard()
     await renderApp()
-    const draft = screen.getByLabelText('새 메모')
+    const draft = screen.getByLabelText('빠른 메모')
     fireEvent.change(draft, { target: { value: '검' } })
 
     fireEvent.keyDown(draft, { key: 'Enter', keyCode: 229 })

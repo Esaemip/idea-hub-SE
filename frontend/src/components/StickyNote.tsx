@@ -62,7 +62,7 @@ export const StickyNote = memo(function StickyNote(props: StickyNoteProps) {
   if (highlighted) shadow = '0 0 0 4px rgba(13,153,255,0.35)'
   if (selected) shadow = SELECTED
   const style: CSSProperties = {
-    left: box.x, top: box.y, width: box.w, height: box.h,
+    left: box.x, top: box.y, width: box.w, height: variant === 'card' && !editing ? 'auto' : box.h,
     background: paper,
     boxShadow: shadow,
     opacity: box.hidden ? 0 : dimmed ? 0.22 : 1,

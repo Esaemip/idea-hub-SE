@@ -66,10 +66,12 @@ export default function App() {
     return new Set(board.ideas.filter((idea) => idea.text.toLocaleLowerCase('ko-KR').includes(deferredQuery)).map((idea) => idea.id))
   }, [board.ideas, deferredQuery, searchOpen])
 
-  const createAt = useCallback((text: string, at: Point) => {
+  const [lastQuickId, setLastQuickId] = useState<string | null>(null)
+  const createAt = useCallback((text: string, at?: Point) => {
     void addIdeas([text], (created) => {
       const idea = created[0]
-      if (idea) setPositions((current) => ({ ...current, [idea.id]: at }))
+      if (idea && at) setPositions((current) => ({ ...current, [idea.id]: at }))
+      else if (idea) setLastQuickId(idea.id)
     })
   }, [addIdeas])
 
@@ -130,7 +132,7 @@ export default function App() {
             tool={tool}
             hits={hits}
             locked={analyzing}
-            startWithDraft={board.ideas.length === 0}
+            lastQuickId={lastQuickId}
             onToolDone={() => setTool('select')}
             onCreate={createAt}
             onPosition={(idea, point) => setPositions(current => ({ ...current, [positionKey(idea)]: point }))}
@@ -221,7 +223,7 @@ export default function App() {
           </div>
         ) : null}
 
-        {loadState === 'ready' ? <div className="hint-bar">{hintFor(view, tool)}</div> : null}
+        {loadState === 'ready' && view === 'groups' ? <div className="hint-bar">{hintFor(view, tool)}</div> : null}
       </main>
       <BulkInputDialog open={bulkOpen} existing={board.ideas} onClose={() => setBulkOpen(false)} onAdd={addIdeas} />
     </div>

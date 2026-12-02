@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { fakeApi } from './fake-api'
 
 const draft = (page: Page) => page.getByLabel('새 메모')
+const quick = (page: Page) => page.getByLabel('빠른 메모')
 const note = (page: Page, text: string) => page.getByRole('button', { name: text, exact: true })
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: '선택한 메모 도구' })
 
@@ -15,7 +16,7 @@ test('write on an empty board, edit, delete and keep it after a reload', async (
   await page.reload()
 
   await expect(page.getByLabel('빈 아이디어 보드')).toBeVisible()
-  await expect(draft(page)).toBeFocused()
+  await expect(quick(page)).toBeFocused()
   await page.keyboard.type('메인 화면은 심플하게')
   await page.keyboard.press('Enter')
   await page.keyboard.type('검색 결과를 강조하기')
@@ -24,7 +25,7 @@ test('write on an empty board, edit, delete and keep it after a reload', async (
   await page.keyboard.press('Enter')
   await expect(note(page, '메인 화면은 심플하게')).toBeVisible()
   await expect(note(page, '검색 결과를 강조하기\n찾은 낱말에 색 칠하기')).toBeVisible()
-  await expect(draft(page)).toBeFocused()
+  await expect(quick(page)).toBeFocused()
 
   await note(page, '메인 화면은 심플하게').dblclick()
   await page.getByLabel('메모 고치기').fill('메인 화면은 더 심플하게')
@@ -45,7 +46,7 @@ test('double-click writes where the canvas was clicked and the spot is kept', as
   test.skip(isMobile, 'double-click placement is a mouse interaction')
   await fakeApi(page)
   await page.reload()
-  await expect(draft(page)).toBeFocused()
+  await expect(quick(page)).toBeFocused()
   await page.keyboard.press('Escape')
 
   const canvas = page.getByRole('region', { name: '메모 캔버스' })
@@ -66,7 +67,7 @@ test('pan beyond the original board, write there and reposition a memo', async (
   test.skip(isMobile, 'uses desktop pointer gestures')
   await fakeApi(page)
   await page.reload()
-  await expect(draft(page)).toBeFocused()
+  await expect(quick(page)).toBeFocused()
   await page.keyboard.press('Escape')
   const canvas = page.getByRole('region', { name: '메모 캔버스' })
   const stage = (await page.locator('.canvas-stage').boundingBox())!
@@ -92,14 +93,51 @@ test('pan beyond the original board, write there and reposition a memo', async (
   await page.mouse.move(x + 90, y + 55, { steps: 5 })
   await page.mouse.up()
   await expect(card).toHaveCSS('left', (startX + 100) + 'px')
+  await quick(page).fill('다른 위치에서 연속 입력')
+  await quick(page).press('Enter')
+  await expect(card).toHaveCSS('left', (startX + 100) + 'px')
   await page.reload()
   await expect(card).toHaveCSS('left', (startX + 100) + 'px')
+})
+
+test('continue writing on a busy board without moving the viewport or analyzing', async ({ page }) => {
+  const api = await fakeApi(page)
+  await page.reload()
+  const input = quick(page)
+  const world = page.getByRole('region', { name: '메모 캔버스' })
+  const original = await input.boundingBox()
+  const long = '학생 식당 메뉴에서 알레르기 재료를 확인할 수 있게 해 주세요. '.repeat(5).trim()
+  for (let i = 1; i <= 30; i++) {
+    await input.fill(i === 2 ? long : '공개 메모 ' + i)
+    await input.press('Enter')
+  }
+  await expect.poll(() => api.state.ideas.length).toBe(30)
+  await expect(input).toBeFocused()
+  expect(await input.boundingBox()).toEqual(original)
+  const short = note(page, '공개 메모 1')
+  const smallHeight = (await short.boundingBox())!.height
+  const large = note(page, long)
+  const preview = (await large.boundingBox())!.height
+  expect(preview).toBeGreaterThan(smallHeight)
+  expect(preview).toBeLessThan(smallHeight * 3)
+  await large.click()
+  expect((await large.boundingBox())!.height).toBeGreaterThan(preview)
+  await large.click()
+  await world.dispatchEvent('wheel', { deltaY: 2400 })
+  const before = (await world.boundingBox())!
+  await input.fill('돌아와서 이어 쓴 생각')
+  await input.press('Enter')
+  await expect(input).toBeFocused()
+  expect(await world.boundingBox()).toMatchObject({ x: before.x, y: before.y })
+  await page.getByRole('button', { name: '방금 쓴 메모 보기' }).click()
+  await expect(note(page, '돌아와서 이어 쓴 생각')).toBeInViewport()
+  expect(api.requests.some(request => request.path.endsWith('/analyze'))).toBe(false)
 })
 
 test('classify, rename a topic, move cards and keep the changes after a reload', async ({ page, isMobile }) => {
   const api = await fakeApi(page)
   await page.reload()
-  await expect(draft(page)).toBeFocused()
+  await expect(quick(page)).toBeFocused()
   for (const text of ['버튼은 아이콘으로', '주제마다 색을 다르게', '검색 기능 추가', '적자마자 저장', '발표 날짜 확인']) {
     await page.keyboard.type(text)
     await page.keyboard.press('Enter')
@@ -144,7 +182,7 @@ test('classify, rename a topic, move cards and keep the changes after a reload',
 test('a failed analysis keeps the board and offers a retry', async ({ page }) => {
   const api = await fakeApi(page, { analyzeStatus: 503 })
   await page.reload()
-  await expect(draft(page)).toBeFocused()
+  await expect(quick(page)).toBeFocused()
   await page.keyboard.type('그대로 남을 메모')
   await page.keyboard.press('Enter')
   await expect.poll(() => api.state.ideas.length).toBe(1)

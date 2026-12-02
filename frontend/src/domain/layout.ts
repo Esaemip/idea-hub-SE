@@ -42,25 +42,12 @@ const lineCount = (text: string, perLine: number): number =>
   text.split('\n').reduce((total, line) => total + Math.max(1, Math.ceil(line.length / perLine)), 0)
 
 /** Height of a pasted sticky note in the card view. */
-export const noteHeight = (text: string): number => Math.max(200, 48 + lineCount(text, 8) * 27)
+export const noteHeight = (text: string): number => 26 + Math.min(3, lineCount(text, 9)) * 27
 
 /** Height of the borderless draft that is still being written. */
 export const draftHeight = (text: string): number => Math.max(1, lineCount(text, 13)) * 30 + 12
 
-export const slot = (index: number): Point => ({ x: 48 + (index % 5) * 234, y: 40 + Math.floor(index / 5) * 232 })
-
 export interface PlacedNote extends Point { h: number }
-
-export const overlaps = (placed: PlacedNote[], point: Point): boolean =>
-  placed.some((note) => point.x < note.x + NOTE_WIDTH + 14 && point.x + NOTE_WIDTH + 14 > note.x && point.y < note.y + note.h + 12 && point.y + 200 > note.y)
-
-export const nextFreeSlot = (placed: PlacedNote[]): Point => {
-  for (let index = 0; index < 400; index += 1) {
-    const point = slot(index)
-    if (!overlaps(placed, point)) return point
-  }
-  return slot(placed.length)
-}
 
 /** Clamp a point so a note stays inside the canvas width. */
 export const clampToWorld = (point: Point): Point => ({
@@ -84,25 +71,40 @@ const byCreation = (ideas: Idea[]): Idea[] => ideas
   .map((entry) => entry.idea)
 
 /**
- * Place every note: saved positions first, then the remaining notes (oldest first) in the
- * first free slot of the 5-column grid from the design.
+ * Keep manual placements and arrange other notes in reading order. Each row
+ * advances by its tallest collapsed card plus the gap.
  */
-export const layoutNotes = (ideas: Idea[], saved: Record<string, Point>): Map<string, PlacedNote> => {
+export const layoutNotes = (ideas: Idea[], saved: Record<string, Point>, heights: Record<string, number>, columns: number): Map<string, PlacedNote> => {
   const result = new Map<string, PlacedNote>()
   const placed: PlacedNote[] = []
   const ordered = byCreation(ideas)
   for (const idea of ordered) {
     const point = saved[positionKey(idea)] ?? saved[idea.id]
     if (!point) continue
-    const note = { ...point, h: noteHeight(idea.text) }
+    const note = { ...point, h: heights[idea.id] ?? noteHeight(idea.text) }
     result.set(idea.id, note)
     placed.push(note)
   }
+  let column = 0
+  let rowY = 40
+  let nextRowY = rowY
   for (const idea of ordered) {
     if (result.has(idea.id)) continue
-    const note = { ...nextFreeSlot(placed), h: noteHeight(idea.text) }
-    result.set(idea.id, note)
-    placed.push(note)
+    const h = heights[idea.id] ?? noteHeight(idea.text)
+    while (!result.has(idea.id)) {
+      const x = 48 + column * (NOTE_WIDTH + 12)
+      const occupied = placed.some(note => x < note.x + NOTE_WIDTH + 8 && x + NOTE_WIDTH + 8 > note.x
+        && rowY < note.y + note.h + 8 && rowY + h + 8 > note.y)
+      if (!occupied) {
+        result.set(idea.id, { x, y: rowY, h })
+        nextRowY = Math.max(nextRowY, rowY + h + 12)
+      }
+      if (++column === columns) {
+        column = 0
+        rowY = Math.max(nextRowY, rowY + 12)
+        nextRowY = rowY
+      }
+    }
   }
   return result
 }
