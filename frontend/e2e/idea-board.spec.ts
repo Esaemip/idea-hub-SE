@@ -336,9 +336,9 @@ test('bulk input and search highlight memos', async ({ page, isMobile }) => {
   await page.getByRole('button', { name: '2개 추가' }).click()
   if (isMobile) await page.getByRole('button', { name: '메뉴 숨기기' }).click()
 
-  await page.getByRole('button', { name: '메모 찾기' }).click()
-  await page.getByLabel('메모 찾기').fill('대상 B')
+  await page.getByRole('button', { name: '메모·그룹 찾기' }).click()
+  await page.getByLabel('메모·그룹 찾기').fill('대상 B')
   await expect(page.getByText('메모 1개 찾음')).toBeVisible()
-  await page.getByLabel('메모 찾기').fill('없는 낱말')
-  await expect(page.getByText('‘없는 낱말’와 맞는 메모가 없어요')).toBeVisible()
+  await page.getByLabel('메모·그룹 찾기').fill('없는 낱말')
+  await expect(page.getByText('‘없는 낱말’ 검색 결과가 없어요')).toBeVisible()
 })

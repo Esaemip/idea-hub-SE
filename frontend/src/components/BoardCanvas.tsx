@@ -29,6 +29,7 @@ interface BoardCanvasProps {
   topOffset: number
   tool: CanvasTool
   hits: Set<string> | null
+  groupHits: Set<string> | null
   locked: boolean
   lastQuickId: string | null
   onCreate: (text: string) => void
@@ -460,7 +461,7 @@ export function BoardCanvas(props: BoardCanvasProps) {
                     <button type="button" className="topic-toggle" aria-expanded={open} aria-label={`${name} ${open ? '접기' : '펼치기'}`} tabIndex={isCards ? -1 : 0} onClick={() => setCollapsed((current) => ({ ...current, [row.key]: !current[row.key] }))}>
                       <ChevronIcon rotate={open ? 90 : 0} />
                       <span className="topic-swatch" style={{ background: row.theme.accent }} />
-                      <h2>{name}</h2>
+                      <h2>{props.groupHits?.has(row.key) ? <mark>{name}</mark> : name}</h2>
                       <span className="topic-count">{row.ideas.length}</span>
                     </button>
                     {row.group ? <button type="button" className="icon-button plain topic-edit" aria-label={`${name} 이름 고치기`} tabIndex={isCards ? -1 : 0} disabled={locked} onClick={() => setRenaming({ id: row.group!.id, name: row.group!.name, error: '' })}><PencilIcon /></button> : null}

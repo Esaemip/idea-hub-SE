@@ -128,8 +128,13 @@ function BoardScreen({ selected, onSelect, scope, ownedBoards, profileName, onLo
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase('ko-KR'))
   const hits = useMemo(() => {
     if (!searchOpen || !deferredQuery) return null
-    return new Set(board.ideas.filter((idea) => idea.text.toLocaleLowerCase('ko-KR').includes(deferredQuery)).map((idea) => idea.id))
-  }, [board.ideas, deferredQuery, searchOpen])
+    const matches = (text: string) => text.toLocaleLowerCase('ko-KR').includes(deferredQuery)
+    const groups = new Set(board.groups.filter(group => matches(group.name)).map(group => group.id))
+    const ideas = new Set(board.ideas.filter(idea =>
+      matches(idea.text) || (idea.groupId !== null && groups.has(idea.groupId))
+    ).map(idea => idea.id))
+    return { groups, ideas }
+  }, [board.groups, board.ideas, deferredQuery, searchOpen])
 
   const [lastQuickId, setLastQuickId] = useState<string | null>(null)
   const createQuickMemo = useCallback((text: string) => {
@@ -164,7 +169,7 @@ function BoardScreen({ selected, onSelect, scope, ownedBoards, profileName, onLo
       : '분류하면 보드 제목과 메모가 외부 AI로 전송될 수 있어요.'
   const toggleSearch = () => { setSearchOpen((value) => !value); setQuery('') }
   const showSaveError = syncState === 'error' && !analysisFailed && dismissedError !== syncMessage && loadState === 'ready'
-  const noHit = hits !== null && hits.size === 0
+  const noHit = hits !== null && hits.ideas.size === 0 && hits.groups.size === 0
 
   return (
     <div className="board-shell">
@@ -204,7 +209,8 @@ function BoardScreen({ selected, onSelect, scope, ownedBoards, profileName, onLo
             onZoomStep={stepZoom}
             topOffset={narrow ? 124 : 72}
             tool={tool}
-            hits={hits}
+            hits={hits?.ideas ?? null}
+            groupHits={hits?.groups ?? null}
             locked={analyzing}
             lastQuickId={lastQuickId}
             onCreate={createQuickMemo}
@@ -228,7 +234,8 @@ function BoardScreen({ selected, onSelect, scope, ownedBoards, profileName, onLo
           analyzeTitle={analyzeTitle}
           searchOpen={searchOpen}
           query={query}
-          hitCount={hits ? hits.size : null}
+          hitCount={hits?.ideas.size ?? null}
+          groupHitCount={hits?.groups.size ?? 0}
           zoomLabel={`${Math.round(ZOOM_STEPS[zoomIndex] * 100)}%`}
           canZoomIn={zoomIndex < ZOOM_STEPS.length - 1}
           canZoomOut={zoomIndex > 0}
@@ -265,7 +272,7 @@ function BoardScreen({ selected, onSelect, scope, ownedBoards, profileName, onLo
         {noHit && !analyzing ? (
           <div className="no-hit" role="status">
             <span className="round-icon"><SearchIcon size={20} /></span>
-            <strong>‘{query.trim()}’와 맞는 메모가 없어요</strong>
+            <strong>‘{query.trim()}’ 검색 결과가 없어요</strong>
             <span>다른 낱말로 찾아보세요. 분류한 뒤에는 주제별 줄에서 살펴볼 수도 있어요.</span>
             <button className="button secondary compact" type="button" onClick={() => setQuery('')}>찾기 지우기</button>
           </div>

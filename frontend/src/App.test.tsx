@@ -150,12 +150,32 @@ describe('writing on the canvas', () => {
 
   it('highlights search hits and explains when nothing matches', async () => {
     const user = userEvent.setup(); await renderApp()
-    await user.click(screen.getByRole('button', { name: '메모 찾기' }))
-    await user.type(screen.getByLabelText('메모 찾기'), '검색')
-    expect(await screen.findByText('메모 1개 찾음')).toBeInTheDocument()
-    await user.clear(screen.getByLabelText('메모 찾기'))
-    await user.type(screen.getByLabelText('메모 찾기'), '없는 낱말')
-    expect(await screen.findByText('‘없는 낱말’와 맞는 메모가 없어요')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '메모·그룹 찾기' }))
+    await user.type(screen.getByLabelText('메모·그룹 찾기'), '검색')
+    expect(await screen.findByText('그룹 1개 · 메모 1개 찾음')).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('메모·그룹 찾기'))
+    await user.type(screen.getByLabelText('메모·그룹 찾기'), '없는 낱말')
+    expect(await screen.findByText('‘없는 낱말’ 검색 결과가 없어요')).toBeInTheDocument()
+  })
+
+  it('opens board find and reselects its query to search group names', async () => {
+    const user = userEvent.setup()
+    await renderApp()
+    await user.click(screen.getByRole('tab', { name: '분류' }))
+    await user.keyboard('{Control>}f{/Control}')
+    const input = screen.getByRole('textbox', { name: '메모·그룹 찾기' })
+    expect(input).toHaveFocus()
+    await user.keyboard('ui')
+    expect(await screen.findByText('그룹 1개 · 메모 1개 찾음')).toBeVisible()
+    expect(screen.getByRole('heading', { name: '화면 UI' }).querySelector('mark')).toBeTruthy()
+    await user.click(screen.getByRole('tab', { name: '카드' }))
+    await user.keyboard('{Meta>}f{/Meta}')
+    expect(input).toHaveFocus()
+    await user.keyboard('발표')
+    expect(input).toHaveValue('발표')
+    expect(await screen.findByText('메모 1개 찾음')).toBeVisible()
+    await user.keyboard('{Escape}')
+    expect(input).not.toBeInTheDocument()
   })
 
   it('needs a server before classifying', async () => {
