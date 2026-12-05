@@ -60,7 +60,7 @@ describe('useIdeaBoard remote synchronization', () => {
     const { result } = renderHook(() => useIdeaBoard())
     const idea = result.current.board.ideas[0]
 
-    await act(async () => { await result.current.deleteIdea(idea) })
+    await act(async () => { expect(await result.current.deleteIdea(idea)).toBe(false) })
 
     expect(result.current.board.ideas).toContainEqual(idea)
     expect(result.current.syncState).toBe('error')
@@ -143,7 +143,7 @@ describe('useIdeaBoard remote synchronization', () => {
 
     expect(result.current.board).toEqual(before)
     expect(result.current.syncState).toBe('error')
-    expect(result.current.syncMessage).toBe('분석 중 보드가 변경됐어요. 서버에서 새로고침한 뒤 다시 분석해 주세요. 기존 화면은 그대로 유지했습니다.')
+    expect(result.current.syncMessage).toBe('분석 중 보드가 변경됐어요. 다시 시도하면 최신 메모로 분류해요. 기존 화면은 그대로 유지했습니다.')
   })
 
   it('waits for a pending card create before requesting analysis', async () => {

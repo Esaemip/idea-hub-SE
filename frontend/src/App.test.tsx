@@ -33,15 +33,23 @@ describe('creating memo boards', () => {
     const original = createStarterBoard()
     localStorage.setItem('idea-hub.board.v1', JSON.stringify(original))
     const app = await renderApp()
+    await user.type(screen.getByLabelText('빠른 메모'), '작성 중인 생각')
     await user.click(screen.getByRole('button', { name: '새로운 메모 보드 만들기' }))
-    await user.click(screen.getByRole('button', { name: '만들기', exact: true }))
+    await user.click(screen.getByRole('button', { name: '만들기' }))
     expect(screen.getByRole('alert')).toHaveTextContent('보드 이름을 입력해 주세요.')
     await user.type(screen.getByLabelText('보드 이름'), '팀 회의{Enter}')
     expect(screen.getByRole('main', { name: '팀 회의 보드' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: original.ideas[0].text })).toBeNull()
-    await user.type(screen.getByLabelText('새 메모'), '다음 회의 안건{Enter}')
+    expect(screen.getByLabelText('빠른 메모')).toHaveValue('')
+    await user.type(screen.getByLabelText('빠른 메모'), '다음 회의 안건{Enter}')
+    const boardSearch = screen.getByRole('searchbox', { name: '보드 검색' })
+    await user.type(boardSearch, '없는 보드')
+    expect(screen.getByText('일치하는 보드가 없어요.')).toBeVisible()
+    await user.clear(boardSearch)
+    await user.type(boardSearch, '새로운')
     await user.click(screen.getByRole('button', { name: /새로운 아이디어 보드/ }))
     expect(note(original.ideas[0].text)).toBeInTheDocument()
+    expect(screen.getByLabelText('빠른 메모')).toHaveValue('작성 중인 생각')
     expect(screen.queryByRole('button', { name: '다음 회의 안건' })).toBeNull()
     await user.click(screen.getByRole('button', { name: /팀 회의/ }))
     app.unmount()
@@ -57,16 +65,15 @@ describe('writing on the canvas', () => {
     emptyBoard()
     await renderApp()
 
-    expect(screen.getByLabelText('빈 아이디어 보드')).toBeInTheDocument()
-    const draft = screen.getByLabelText('새 메모')
+    expect(screen.getByRole('region', { name: '메모 캔버스' })).toHaveTextContent(/^$/)
+    const draft = screen.getByLabelText('빠른 메모')
     expect(draft).toHaveFocus()
 
     await user.keyboard('첫 번째 메모{Enter}')
     expect(note('첫 번째 메모')).toBeInTheDocument()
-    expect(screen.queryByLabelText('빈 아이디어 보드')).not.toBeInTheDocument()
 
     // The next draft is ready right away, so writing continues without clicking.
-    const next = screen.getByLabelText('새 메모')
+    const next = screen.getByLabelText('빠른 메모')
     expect(next).toHaveFocus()
     expect(next).toHaveValue('')
     await user.keyboard('두 번째{Shift>}{Enter}{/Shift}줄바꿈')
@@ -78,7 +85,7 @@ describe('writing on the canvas', () => {
   it('does not paste while a Korean syllable is still being composed', async () => {
     emptyBoard()
     await renderApp()
-    const draft = screen.getByLabelText('새 메모')
+    const draft = screen.getByLabelText('빠른 메모')
     fireEvent.change(draft, { target: { value: '검' } })
 
     fireEvent.keyDown(draft, { key: 'Enter', keyCode: 229 })
@@ -87,21 +94,6 @@ describe('writing on the canvas', () => {
 
     fireEvent.keyDown(draft, { key: 'Enter' })
     expect(note('검')).toBeInTheDocument()
-  })
-
-  it('starts a draft where the empty canvas is double-clicked', async () => {
-    const user = userEvent.setup()
-    emptyBoard()
-    await renderApp()
-    await user.keyboard('{Escape}')
-    expect(screen.queryByLabelText('새 메모')).not.toBeInTheDocument()
-
-    fireEvent.doubleClick(screen.getByRole('region', { name: '메모 캔버스' }), { clientX: 420, clientY: 350 })
-    const draft = screen.getByLabelText('새 메모')
-    expect(draft).toHaveFocus()
-    expect(draft.parentElement).toHaveStyle({ left: '592px', top: '480px' })
-    await user.keyboard('여기에 적기{Enter}')
-    expect(note('여기에 적기').parentElement).toHaveStyle({ left: '592px', top: '480px' })
   })
 
   it('edits, marks and deletes a note from the selection toolbar', async () => {
@@ -118,20 +110,23 @@ describe('writing on the canvas', () => {
     expect(note('메인 화면은 더 심플하게')).toBeInTheDocument()
 
     await user.click(note('메인 화면은 더 심플하게'))
-    await user.click(within(screen.getByRole('toolbar', { name: '선택한 메모 도구' })).getByRole('button', { name: '표시' }))
-    expect(screen.getByTitle('표시한 메모')).toBeInTheDocument()
+    await user.click(within(screen.getByRole('toolbar', { name: '선택한 메모 도구' })).getByRole('button', { name: '즐겨찾기 추가' }))
+    expect(screen.getByTitle('즐겨찾는 메모')).toBeInTheDocument()
 
     // The note stays selected after marking, so the same toolbar can delete it.
     await user.click(within(screen.getByRole('toolbar', { name: '선택한 메모 도구' })).getByRole('button', { name: '삭제' }))
     expect(screen.queryByText('메인 화면은 더 심플하게')).not.toBeInTheDocument()
   })
 
-  it('edits a note in place with a double-click and cancels with Escape', async () => {
+  it('keeps a quick draft when a toolbar edit is canceled with Escape', async () => {
     const user = userEvent.setup()
     await renderApp()
-    await user.dblClick(note('발표 전에 사용자 흐름 점검하기'))
+    await user.type(screen.getByLabelText('빠른 메모'), '쓰던 생각')
+    await user.click(note('발표 전에 사용자 흐름 점검하기'))
+    await user.click(within(screen.getByRole('toolbar', { name: '선택한 메모 도구' })).getByRole('button', { name: '편집' }))
     await user.type(screen.getByLabelText('메모 고치기'), ' 바뀐 글{Escape}')
     expect(note('발표 전에 사용자 흐름 점검하기')).toBeInTheDocument()
+    expect(screen.getByLabelText('빠른 메모')).toHaveValue('쓰던 생각')
   })
 
   it('adds multiple validated ideas at once', async () => {
@@ -155,12 +150,32 @@ describe('writing on the canvas', () => {
 
   it('highlights search hits and explains when nothing matches', async () => {
     const user = userEvent.setup(); await renderApp()
-    await user.click(screen.getByRole('button', { name: '메모 찾기' }))
-    await user.type(screen.getByLabelText('메모 찾기'), '검색')
-    expect(await screen.findByText('메모 1개 찾음')).toBeInTheDocument()
-    await user.clear(screen.getByLabelText('메모 찾기'))
-    await user.type(screen.getByLabelText('메모 찾기'), '없는 낱말')
-    expect(await screen.findByText('‘없는 낱말’와 맞는 메모가 없어요')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '메모·그룹 찾기' }))
+    await user.type(screen.getByLabelText('메모·그룹 찾기'), '검색')
+    expect(await screen.findByText('그룹 1개 · 메모 1개 찾음')).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('메모·그룹 찾기'))
+    await user.type(screen.getByLabelText('메모·그룹 찾기'), '없는 낱말')
+    expect(await screen.findByText('‘없는 낱말’ 검색 결과가 없어요')).toBeInTheDocument()
+  })
+
+  it('opens board find and reselects its query to search group names', async () => {
+    const user = userEvent.setup()
+    await renderApp()
+    await user.click(screen.getByRole('tab', { name: '분류' }))
+    await user.keyboard('{Control>}f{/Control}')
+    const input = screen.getByRole('textbox', { name: '메모·그룹 찾기' })
+    expect(input).toHaveFocus()
+    await user.keyboard('ui')
+    expect(await screen.findByText('그룹 1개 · 메모 1개 찾음')).toBeVisible()
+    expect(screen.getByRole('heading', { name: '화면 UI' }).querySelector('mark')).toBeTruthy()
+    await user.click(screen.getByRole('tab', { name: '카드' }))
+    await user.keyboard('{Meta>}f{/Meta}')
+    expect(input).toHaveFocus()
+    await user.keyboard('발표')
+    expect(input).toHaveValue('발표')
+    expect(await screen.findByText('메모 1개 찾음')).toBeVisible()
+    await user.keyboard('{Escape}')
+    expect(input).not.toBeInTheDocument()
   })
 
   it('needs a server before classifying', async () => {
@@ -186,7 +201,7 @@ describe('topic rows', () => {
     await user.click(note('발표 전에 사용자 흐름 점검하기'))
     await user.click(within(screen.getByRole('toolbar', { name: '선택한 메모 도구' })).getByRole('button', { name: '화면 디자인' }))
     expect(screen.queryByRole('heading', { name: '미분류' })).not.toBeInTheDocument()
-    expect(within(note('발표 전에 사용자 흐름 점검하기')).getByText('고정')).toBeInTheDocument()
+    expect(within(note('발표 전에 사용자 흐름 점검하기')).queryByText('고정')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '화면 디자인 접기' }))
     expect(note('메인 화면은 심플하게')).toBeDisabled()
@@ -243,7 +258,7 @@ describe('with the backend', () => {
     await renderRemote()
     await user.click(await screen.findByRole('button', { name: '분류하기' }))
 
-    expect(screen.getByText('비슷한 메모끼리 묶는 중이에요')).toBeInTheDocument()
+    expect(screen.getByText('분석을 준비하고 있어요')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '분류하는 중' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '여러 개 입력' })).toBeDisabled()
     await user.dblClick(screen.getByRole('button', { name: '서버 메모' }))
@@ -252,6 +267,27 @@ describe('with the backend', () => {
     await act(async () => finish(json({ ...remoteBoard, groups: [{ id: 3, name: 'AI 주제', name_is_manual: false }], ideas: [{ ...remoteBoard.ideas[0], group_id: 3 }] })))
     expect(await screen.findByRole('heading', { name: 'AI 주제' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: '분류' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('shows the provider transition reported by the backend', async () => {
+    let finish!: (response: Response) => void
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/analysis-status')) {
+        return json({ status: 'running', stage: 'groq', attempt: 1, elapsed_ms: 8200 })
+      }
+      if (init?.method === 'POST') return new Promise<Response>((resolve) => { finish = resolve })
+      return json(remoteBoard)
+    })
+    const user = userEvent.setup()
+    await renderRemote()
+    await user.click(await screen.findByRole('button', { name: '분류하기' }))
+
+    expect(screen.getByText('분석을 준비하고 있어요')).toBeInTheDocument()
+    expect(await screen.findByText('Gemini 분석을 마치고 Groq로 전환 중이에요')).toBeInTheDocument()
+
+    await act(async () => finish(json({ ...remoteBoard, analysis: { target_count: 1, unclassified_count: 0, provider: 'groq' } })))
+    expect(await screen.findByText('Groq로 분류했어요.')).toBeInTheDocument()
   })
 
   it('keeps the board and offers a retry when analysis fails', async () => {
@@ -282,6 +318,20 @@ describe('with the backend', () => {
   })
 
   it.each([
+    ['gemini', 'Gemini로 분류했어요.'],
+    ['groq', 'Groq로 분류했어요.'],
+    ['local', '로컬 모델로 분류했어요.'],
+  ])('shows the actual analysis provider %s', async (provider, message) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => init?.method === 'POST'
+      ? json({ ...remoteBoard, analysis: { target_count: 1, unclassified_count: 0, provider } })
+      : json(remoteBoard))
+    const user = userEvent.setup()
+    await renderRemote()
+    await user.click(await screen.findByRole('button', { name: '분류하기' }))
+    expect(await screen.findByText(message)).toBeInTheDocument()
+  })
+
+  it.each([
     [{ target_count: 0, unclassified_count: 0 }, '새로 분류할 메모가 없어요.'],
     [{ target_count: 1, unclassified_count: 1 }, '비슷한 메모를 찾지 못해'],
   ])('explains an analysis that grouped nothing (%o)', async (analysis, message) => {
@@ -293,7 +343,7 @@ describe('with the backend', () => {
     await user.click(await screen.findByRole('button', { name: '분류하기' }))
 
     const notice = await screen.findByText(message, { exact: false })
-    expect(notice.closest('.notice-banner')).toHaveTextContent('새로 묶인 메모가 없어요')
+    expect(notice.closest('.notice-banner')).toHaveTextContent('분류 결과')
     await user.click(screen.getByRole('button', { name: '안내 닫기' }))
     expect(screen.queryByText(message, { exact: false })).not.toBeInTheDocument()
   })

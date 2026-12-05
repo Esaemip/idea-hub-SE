@@ -1,36 +1,49 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { hasVisibleText } from '../domain/board'
-import type { Board, SyncState } from '../types'
-import { FolderIcon, LogoMark, PanelIcon, PlusIcon, SearchIcon, StackIcon } from './Icons'
+import { BoardSearch } from './BoardSearch'
+import type { Board, Idea } from '../types'
+import { LogoMark, NoteIcon, PanelIcon, PlusIcon, StarIcon, StackIcon } from './Icons'
 
 interface SidebarProps {
+  profileName?: string
+  onLogout?: () => void
   previousBoards: Board[]
   onCreate: (title: string) => Promise<void>
   onSwitch: (id: string) => void
   navigationError: string
   boardTitle: string
   ideaCount: number
-  syncState: SyncState
-  syncMessage: string
-  remoteEnabled: boolean
+  syncing: boolean
+  pendingMessage: string | null
   locked: boolean
   onHide: () => void
-  onOpenSearch: () => void
+  favorites: Idea[]
+  onOpenFavorite: (id: string) => void
   onOpenBulk: () => void
-  onReload: () => void
 }
 
-const syncLabels: Record<SyncState, string> = { local: '이 브라우저에 저장', syncing: '저장하는 중', synced: '서버에 저장됨', error: '저장 문제 있음' }
-const NOT_IN_SCOPE = '보드 목록 화면은 별도 작업으로 연결할 예정이에요.'
+function PendingStatus({ message }: { message: string }) {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), 800)
+    return () => window.clearTimeout(timer)
+  }, [])
+  return visible ? <span className="sidebar-pending" role="status">{message}</span> : null
+}
 
-export function Sidebar({ previousBoards, onCreate, onSwitch, navigationError, boardTitle, ideaCount, syncState, syncMessage, remoteEnabled, locked, onHide, onOpenSearch, onOpenBulk, onReload }: SidebarProps) {
+export function Sidebar({ profileName, onLogout, previousBoards, onCreate, onSwitch, navigationError, boardTitle, ideaCount, syncing, pendingMessage, locked, onHide, favorites, onOpenFavorite, onOpenBulk }: SidebarProps) {
+  const [query, setQuery] = useState('')
+  const [favoritesOpen, setFavoritesOpen] = useState(false)
+  const search = query.trim().toLocaleLowerCase('ko-KR')
+  const matches = (name: string) => name.toLocaleLowerCase('ko-KR').includes(search)
+  const matchedBoards = previousBoards.filter(item => matches(item.title))
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState('')
   const [error, setError] = useState('')
   const [creating, setCreating] = useState(false)
   const inFlight = useRef(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const busy = locked || syncState === 'syncing' || creating
+  const busy = locked || syncing || creating
   const cancel = () => {
     setEditing(false)
     trigger.current?.focus()
@@ -53,9 +66,8 @@ export function Sidebar({ previousBoards, onCreate, onSwitch, navigationError, b
   return (
     <aside className="sidebar" aria-label="메뉴">
       <div className="sidebar-brand">
+        <a href="/" className="brand-home" aria-label="Idea Hub 홈"><LogoMark /><span>Idea Hub</span></a>
         <button className="icon-button plain" type="button" aria-label="메뉴 숨기기" disabled={creating} onClick={onHide}><PanelIcon /></button>
-        <LogoMark />
-        <span>Idea hub</span>
       </div>
       <nav className="sidebar-nav" aria-label="보드 메뉴">
         <button type="button" className="sidebar-link strong" ref={trigger} disabled={busy} aria-expanded={editing} onClick={() => {
@@ -73,23 +85,31 @@ export function Sidebar({ previousBoards, onCreate, onSwitch, navigationError, b
           <div><button className="button secondary compact" type="button" disabled={creating} onClick={cancel}>취소</button>
             <button className="button primary compact" type="submit" disabled={busy}>{creating ? '만드는 중…' : '만들기'}</button></div>
         </form>}
-        <button type="button" className="sidebar-link" onClick={onOpenSearch}><SearchIcon />검색</button>
-        <button type="button" className="sidebar-link" aria-disabled="true" title={NOT_IN_SCOPE}><FolderIcon />프로젝트</button>
+        {onLogout && <a className="sidebar-link" href="#boards">내 보드</a>}
+        {onLogout && <a className="sidebar-link" href="#account">계정 설정</a>}
+        <button type="button" className="sidebar-link" aria-expanded={favoritesOpen} onClick={() => setFavoritesOpen(!favoritesOpen)}>
+          <StarIcon />즐겨찾기 <small>{favorites.length}</small>
+        </button>
+        {favoritesOpen && <div className="sidebar-results" role="group" aria-label="즐겨찾는 메모">
+          {favorites.length ? favorites.map(idea => <button key={idea.id} type="button" className="sidebar-link" title={idea.text}
+            disabled={busy} onClick={() => onOpenFavorite(idea.id)}>{idea.text}</button>) : <span>즐겨찾는 메모가 없어요.</span>}
+        </div>}
         <button type="button" className="sidebar-link" disabled={locked} onClick={onOpenBulk}><StackIcon />여러 개 입력</button>
       </nav>
       <div className="sidebar-recent">
-        <span className="sidebar-caption">최근 항목</span>
-        <span className="sidebar-current" aria-current="page" title={boardTitle}>{boardTitle}<small>{ideaCount}</small></span>
-        {previousBoards.map(item => <button key={item.id} type="button" className="sidebar-link board-entry" disabled={busy} onClick={() => onSwitch(item.id)}>
+        <BoardSearch value={query} onChange={setQuery} />
+        <span className="sidebar-caption">{search ? '검색 결과' : '최근 항목'}</span>
+        {matches(boardTitle) && <span className="sidebar-current" aria-current="page" title={boardTitle}><NoteIcon /><span>{boardTitle}</span><small aria-label={`메모 ${ideaCount}개`}>{ideaCount}</small></span>}
+        {matchedBoards.map(item => <button key={item.id} type="button" className="sidebar-link board-entry" disabled={busy} onClick={() => onSwitch(item.id)}>
           <span>{item.title}</span><small>{item.ideas.length}</small>
         </button>)}
+        {!matches(boardTitle) && !matchedBoards.length && <span className="sidebar-caption">일치하는 보드가 없어요.</span>}
         {navigationError && <span className="field-error" role="alert">{navigationError}</span>}
       </div>
       <span className="sidebar-spacer" />
-      <div className="sidebar-sync">
-        <span className={`sync-chip sync-${syncState}`} role="status" aria-busy={syncState === 'syncing'} title={syncMessage}><span className="sync-dot" aria-hidden="true" />{syncLabels[syncState]}</span>
-        {remoteEnabled ? <button className="button secondary compact" type="button" disabled={syncState === 'syncing' || locked} onClick={onReload}>서버에서 새로고침</button> : null}
-      </div>
+      {pendingMessage && <PendingStatus message={pendingMessage} />}
+      {profileName && <span className="profile-name">{profileName}</span>}
+      {onLogout && <button className="sidebar-link" disabled={busy} onClick={onLogout}>로그아웃</button>}
     </aside>
   )
 }

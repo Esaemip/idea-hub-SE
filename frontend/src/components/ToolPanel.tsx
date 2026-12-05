@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { ChevronIcon, CursorIcon, HandIcon, NoteIcon, StarIcon } from './Icons'
+import { ChevronIcon, CursorIcon, HandIcon, StarIcon } from './Icons'
 
-export type CanvasTool = 'select' | 'hand' | 'memo' | 'mark'
+export type CanvasTool = 'select' | 'hand' | 'mark'
 
 interface ToolPanelProps {
   open: boolean
@@ -13,8 +13,7 @@ interface ToolPanelProps {
 const TOOLS: Array<{ key: CanvasTool; label: string; icon: ReactNode }> = [
   { key: 'select', label: '선택', icon: <CursorIcon /> },
   { key: 'hand', label: '이동', icon: <HandIcon /> },
-  { key: 'memo', label: '메모지', icon: <NoteIcon /> },
-  { key: 'mark', label: '표시', icon: <StarIcon /> },
+  { key: 'mark', label: '즐겨찾기', icon: <StarIcon /> },
 ]
 
 /** Right-side tools from the design. The pen tool is left out: the API has no place to store strokes. */

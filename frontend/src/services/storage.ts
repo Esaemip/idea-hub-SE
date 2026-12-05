@@ -45,6 +45,7 @@ export const boardScope = (apiUrl?: string) => apiUrl ? `api:${apiUrl.replace(/\
 export function readSavedBoard(id: string, scope: string): Board | null {
   const board = readBoard(prefix(scope) + id)
   if (board?.id === id) return board
+  if (scope.includes("/account/")) return null
   const legacy = readBoard(STORAGE_KEY)
   return legacy?.id === id && (legacy.serverId === undefined) === (scope === 'local') ? legacy : null
 }
