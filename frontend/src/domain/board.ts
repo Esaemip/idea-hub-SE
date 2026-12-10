@@ -192,7 +192,7 @@ export const boardReducer = (board: Board, action: BoardAction): Board => {
         ...board,
         groups: board.groups.filter(group => group.id !== action.id),
         ideas: board.ideas.map(idea => idea.groupId === action.id
-          ? { ...idea, groupId: null, assignmentIsManual: true, updatedAt: new Date().toISOString() }
+          ? { ...idea, groupId: null, assignmentIsManual: false, updatedAt: new Date().toISOString() }
           : idea),
       })
     case 'group/rename':

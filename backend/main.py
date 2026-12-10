@@ -335,7 +335,15 @@ def create_app(database_path: str | Path = DEFAULT_DATABASE, *, preload_model: b
     )
     def delete_group(board_id: int, group_id: int):
         with edit_board_groups(board_id) as db:
-            # 기존 DB 트리거가 해당 그룹의 카드를 미분류로 옮깁니다.
+            db.execute(
+                """
+                UPDATE ideas
+                SET group_id = NULL, assignment_is_manual = 0, analyzed_at = NULL,
+                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                WHERE board_id = ? AND group_id = ?
+                """,
+                (board_id, group_id),
+            )
             cursor = db.execute(
                 "DELETE FROM groups WHERE id = ? AND board_id = ?", (group_id, board_id)
             )

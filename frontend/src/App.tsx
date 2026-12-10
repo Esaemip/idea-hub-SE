@@ -347,7 +347,7 @@ function BoardScreen({ selected, onSelect, scope, ownedBoards, profileName, onLo
       <BulkInputDialog open={bulkOpen} existing={board.ideas} onClose={() => setBulkOpen(false)} onAdd={addIdeas} />
       {deletion && <Modal title={deletion.type === 'board' ? '보드를 삭제할까요?' : deletion.type === 'group' ? '그룹을 삭제할까요?' : deletion.type === 'all' ? '메모를 모두 삭제할까요?' : '삭제할 메모 선택'} onClose={() => { if (!deleting) setDeletion(null) }}>
         {deletion.type === 'board' && <p>‘{board.title}’의 그룹과 메모 {board.ideas.length}개를 모두 삭제합니다.</p>}
-        {deletion.type === 'group' && <p>‘{deletion.name}’을 삭제합니다. 소속 메모는 미분류로 이동해요.</p>}
+        {deletion.type === 'group' && <p>‘{deletion.name}’의 메모는 미분류로 이동하고 다음 분류에 포함돼요.</p>}
         {deletion.type === 'all' && <p>이 보드의 메모 {board.ideas.length}개를 모두 삭제합니다. 그룹은 유지돼요.</p>}
         {deletion.type === 'memos' && <div className="memo-delete-list">
           {board.ideas.map(idea => <label key={idea.id}>

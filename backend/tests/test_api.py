@@ -8,6 +8,7 @@ import os
 from fastapi.testclient import TestClient
 
 from backend.database import connect
+from backend.analysis_service import run_analysis
 from backend.main import create_app
 
 
@@ -140,15 +141,34 @@ class ApiTests(unittest.TestCase):
         group = self.client.post(f"{board_url}/groups", json={"name": "계정"}).json()
         card = self.client.post(f"{board_url}/ideas", json={"text": "로그인"}).json()
         self.client.patch(f"{board_url}/ideas/{card['id']}/group", json={"group_id": group["id"]})
+        manual = self.client.post(f"{board_url}/ideas", json={"text": "직접 미분류"}).json()
+        self.client.patch(f"{board_url}/ideas/{manual['id']}/group", json={"group_id": None})
+        with closing(connect(self.path)) as db, db:
+            db.execute("UPDATE ideas SET analyzed_at = CURRENT_TIMESTAMP WHERE id = ?", (card["id"],))
 
         deleted = self.client.delete(f"{board_url}/groups/{group['id']}")
         self.assertEqual(deleted.status_code, 204)
         self.assertEqual(deleted.content, b"")
         board = self.client.get(board_url).json()
         self.assertEqual(board["groups"], [])
-        self.assertEqual(board["ideas"][0]["id"], card["id"])
-        self.assertIsNone(board["ideas"][0]["group_id"])
-        self.assertIs(board["ideas"][0]["assignment_is_manual"], True)
+        ideas = {idea["id"]: idea for idea in board["ideas"]}
+        self.assertIsNone(ideas[card["id"]]["group_id"])
+        self.assertIsNone(ideas[card["id"]]["analyzed_at"])
+        self.assertIs(ideas[card["id"]]["assignment_is_manual"], False)
+        self.assertIs(ideas[manual["id"]]["assignment_is_manual"], True)
+
+        def regroup(request):
+            self.assertEqual(request["target_idea_ids"], [card["id"]])
+            return {
+                "board_id": board["id"],
+                "groups": [{"group_id": None, "name": "새 계정 그룹", "idea_ids": [card["id"]]}],
+                "unclassified_idea_ids": [],
+            }
+
+        self.assertEqual(run_analysis(self.path, board["id"], regroup)["target_count"], 1)
+        reanalyzed = {idea["id"]: idea for idea in self.client.get(board_url).json()["ideas"]}
+        self.assertIsNotNone(reanalyzed[card["id"]]["group_id"])
+        self.assertIsNone(reanalyzed[manual["id"]]["group_id"])
 
     def test_group_validation_and_board_isolation(self):
         first = self.client.post("/boards", json={"title": "A"}).json()["id"]
