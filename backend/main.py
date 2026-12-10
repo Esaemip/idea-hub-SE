@@ -3,6 +3,7 @@
 from contextlib import asynccontextmanager, closing, contextmanager
 from pathlib import Path
 import logging
+import json
 import threading
 import time
 import unicodedata
@@ -35,6 +36,10 @@ class BoardCreate(BaseModel):
         if not has_visible_text(value):
             raise ValueError("보드 이름을 입력해 주세요.")
         return value
+
+
+class DeleteIdeasInput(BaseModel):
+    idea_ids: list[StrictInt] | None
 
 
 class IdeaInput(BaseModel):
@@ -276,6 +281,21 @@ def create_app(database_path: str | Path = DEFAULT_DATABASE, *, preload_model: b
             db.execute("UPDATE boards SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?", (board_id,))
             return get_idea(db, board_id, idea_id)
 
+    @boards.post("/boards/{board_id}/ideas/delete", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_ideas(board_id: int, data: DeleteIdeasInput):
+        with closing(connect(database_path)) as db, db:
+            get_board(db, board_id)
+            if data.idea_ids is None:
+                cursor = db.execute("DELETE FROM ideas WHERE board_id = ?", (board_id,))
+            else:
+                cursor = db.execute(
+                    "DELETE FROM ideas WHERE board_id = ? AND id IN (SELECT value FROM json_each(?))",
+                    (board_id, json.dumps(data.idea_ids)),
+                )
+            if cursor.rowcount:
+                db.execute("UPDATE boards SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?", (board_id,))
+        return Response(status_code=204)
+
     @boards.delete("/boards/{board_id}/ideas/{idea_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_idea(board_id: int, idea_id: int):
         with closing(connect(database_path)) as db, db:
@@ -310,7 +330,7 @@ def create_app(database_path: str | Path = DEFAULT_DATABASE, *, preload_model: b
                 raise HTTPException(status_code=404, detail="그룹을 찾을 수 없습니다.")
             return get_group(db, board_id, group_id)
 
-    @app.delete(
+    @boards.delete(
         "/boards/{board_id}/groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT
     )
     def delete_group(board_id: int, group_id: int):

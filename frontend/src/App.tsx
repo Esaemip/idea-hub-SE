@@ -5,6 +5,8 @@ import { BulkInputDialog } from './components/BulkInputDialog'
 import { AlertIcon, CloseIcon, MissingIcon, OfflineIcon, SearchIcon, SparkIcon } from './components/Icons'
 import { Sidebar } from './components/Sidebar'
 import { ToolPanel, type CanvasTool } from './components/ToolPanel'
+import { Modal } from './components/WorkspacePages'
+import { accountRequest, messageFor } from './services/accounts'
 import { DEFAULT_ZOOM_INDEX, ZOOM_STEPS, movePositionsToServerIds, positionKey, type SavedPosition } from './domain/layout'
 import { initialBoard, scope as defaultScope, useIdeaBoard, type BoardLoadState } from './hooks/useIdeaBoard'
 import { loadPositions, savePositions } from './services/positions'
@@ -107,6 +109,10 @@ function BoardScreen({ selected, onSelect, scope, ownedBoards, profileName, onLo
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [bulkOpen, setBulkOpen] = useState(false)
+  const [deletion, setDeletion] = useState<{ type: 'board' | 'memos' | 'all' } | { type: 'group'; id: string; name: string } | null>(null)
+  const [markedIds, setMarkedIds] = useState<Set<string>>(new Set())
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const [analysisFailed, setAnalysisFailed] = useState(false)
   const [dismissedError, setDismissedError] = useState<string | null>(null)
   const boardKey = board.serverId !== undefined ? `server-${board.serverId}` : board.id
@@ -144,16 +150,44 @@ function BoardScreen({ selected, onSelect, scope, ownedBoards, profileName, onLo
     })
   }, [addIdeas])
 
-  const deleteIdea = useCallback(async (idea: Idea) => {
-    if (!await controller.deleteIdea(idea)) return
+  const clearMemoPositions = (ideas: Idea[]) => {
     setPositions((current) => {
-      if (!current[positionKey(idea)] && !current[idea.id]) return current
       const next = { ...current }
-      delete next[positionKey(idea)]
-      delete next[idea.id]
+      for (const idea of ideas) {
+        delete next[positionKey(idea)]
+        delete next[idea.id]
+      }
       return next
     })
+  }
+  const deleteIdea = useCallback(async (idea: Idea) => {
+    if (await controller.deleteIdea(idea)) clearMemoPositions([idea])
   }, [controller])
+
+  const submitDeletion = async () => {
+    if (!deletion || deleting || analyzing) return
+    setDeleting(true)
+    setDeleteError('')
+    try {
+      if (deletion.type === 'board') {
+        await accountRequest(`/boards/${board.serverId}`, 'DELETE')
+        location.hash = 'boards'
+      } else if (deletion.type === 'group') {
+        if (!await controller.deleteGroup(deletion.id)) throw new Error('그룹을 삭제하지 못했어요. 다시 시도해 주세요.')
+      } else {
+        const all = deletion.type === 'all'
+        const targets = all ? board.ideas : board.ideas.filter(idea => markedIds.has(idea.id))
+        if (!targets.length) return
+        if (!await controller.deleteIdeas(targets, all)) throw new Error('메모를 삭제하지 못했어요. 다시 시도해 주세요.')
+        clearMemoPositions(targets)
+      }
+      setDeletion(null)
+    } catch (error) {
+      setDeleteError(messageFor(error))
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   const analyze = useCallback(async () => {
     setAnalysisFailed(false)
@@ -194,6 +228,9 @@ function BoardScreen({ selected, onSelect, scope, ownedBoards, profileName, onLo
             canvasRef.current?.revealFavorite(id)
           }}
           onOpenBulk={() => setBulkOpen(true)}
+          onManageMemos={() => { setMarkedIds(new Set()); setDeleteError(''); setDeletion({ type: 'memos' }) }}
+          onDeleteBoard={ownedBoards && board.serverId !== undefined && loadState === 'ready'
+            ? () => { setDeleteError(''); setDeletion({ type: 'board' }) } : undefined}
         />
       ) : null}
       <main className="board-area" aria-label={`${board.title} 보드`}>
@@ -217,6 +254,7 @@ function BoardScreen({ selected, onSelect, scope, ownedBoards, profileName, onLo
             onPlace={changes => setPositions(current => ({ ...current, ...changes }))}
             onUpdate={controller.updateIdea}
             onDelete={deleteIdea}
+            onDeleteGroup={(id, name) => { setDeleteError(''); setDeletion({ type: 'group', id, name }) }}
             onFavorite={controller.toggleFavorite}
             onMove={controller.moveIdea}
             onRenameGroup={controller.renameGroup}
@@ -307,6 +345,33 @@ function BoardScreen({ selected, onSelect, scope, ownedBoards, profileName, onLo
         {loadState === 'ready' && view === 'groups' ? <div className="hint-bar">{hintFor(view, tool)}</div> : null}
       </main>
       <BulkInputDialog open={bulkOpen} existing={board.ideas} onClose={() => setBulkOpen(false)} onAdd={addIdeas} />
+      {deletion && <Modal title={deletion.type === 'board' ? '보드를 삭제할까요?' : deletion.type === 'group' ? '그룹을 삭제할까요?' : deletion.type === 'all' ? '메모를 모두 삭제할까요?' : '삭제할 메모 선택'} onClose={() => { if (!deleting) setDeletion(null) }}>
+        {deletion.type === 'board' && <p>‘{board.title}’의 그룹과 메모 {board.ideas.length}개를 모두 삭제합니다.</p>}
+        {deletion.type === 'group' && <p>‘{deletion.name}’을 삭제합니다. 소속 메모는 미분류로 이동해요.</p>}
+        {deletion.type === 'all' && <p>이 보드의 메모 {board.ideas.length}개를 모두 삭제합니다. 그룹은 유지돼요.</p>}
+        {deletion.type === 'memos' && <div className="memo-delete-list">
+          {board.ideas.map(idea => <label key={idea.id}>
+            <input type="checkbox" disabled={deleting} checked={markedIds.has(idea.id)} onChange={event => {
+              const checked = event.target.checked
+              setMarkedIds(current => {
+                const next = new Set(current)
+                if (checked) next.add(idea.id)
+                else next.delete(idea.id)
+                return next
+              })
+            }} />
+            <span>{idea.text}</span>
+          </label>)}
+        </div>}
+        {deleteError && <p className="field-error" role="alert">{deleteError}</p>}
+        <div className="memo-delete-actions">
+          <button className="button secondary" type="button" disabled={deleting} onClick={() => setDeletion(deletion.type === 'all' ? { type: 'memos' } : null)}>취소</button>
+          {deletion.type === 'memos' && <button className="button secondary danger" type="button" disabled={deleting} onClick={() => { setDeleteError(''); setDeletion({ type: 'all' }) }}>전체 삭제…</button>}
+          <button className="button primary" type="button" disabled={deleting || (deletion.type === 'memos' && !markedIds.size)} onClick={() => void submitDeletion()}>
+            {deletion.type === 'memos' ? `${markedIds.size}개 삭제` : '삭제하기'}
+          </button>
+        </div>
+      </Modal>}
     </div>
   )
 }

@@ -154,11 +154,13 @@ export type BoardAction =
   | { type: 'ideas/add'; ideas: Idea[] }
   | { type: 'idea/update'; id: string; text: string }
   | { type: 'idea/delete'; id: string }
+  | { type: 'ideas/delete'; ids: Set<string> }
   | { type: 'idea/restore'; idea: Idea; index: number }
   | { type: 'idea/favorite'; id: string }
   | { type: 'idea/move'; id: string; groupId: string | null }
   | { type: 'idea/link-server'; id: string; serverId: number }
   | { type: 'group/add'; group: IdeaGroup }
+  | { type: 'group/delete'; id: string }
   | { type: 'group/rename'; id: string; name: string }
   | { type: 'group/link-server'; id: string; serverId: number }
 
@@ -171,6 +173,7 @@ export const boardReducer = (board: Board, action: BoardAction): Board => {
     case 'idea/update':
       return touched({ ...board, ideas: board.ideas.map((idea) => idea.id === action.id ? { ...idea, text: action.text.trim(), updatedAt: new Date().toISOString() } : idea) })
     case 'idea/delete': return touched({ ...board, ideas: board.ideas.filter((idea) => idea.id !== action.id) })
+    case 'ideas/delete': return touched({ ...board, ideas: board.ideas.filter((idea) => !action.ids.has(idea.id)) })
     case 'idea/restore': {
       if (board.ideas.some((idea) => idea.id === action.idea.id)) return board
       const ideas = [...board.ideas]
@@ -184,6 +187,14 @@ export const boardReducer = (board: Board, action: BoardAction): Board => {
     case 'idea/link-server':
       return { ...board, ideas: board.ideas.map((idea) => idea.id === action.id ? { ...idea, serverId: action.serverId } : idea) }
     case 'group/add': return touched({ ...board, groups: [...board.groups, action.group] })
+    case 'group/delete':
+      return touched({
+        ...board,
+        groups: board.groups.filter(group => group.id !== action.id),
+        ideas: board.ideas.map(idea => idea.groupId === action.id
+          ? { ...idea, groupId: null, assignmentIsManual: true, updatedAt: new Date().toISOString() }
+          : idea),
+      })
     case 'group/rename':
       return touched({ ...board, groups: board.groups.map((group) => group.id === action.id ? { ...group, name: action.name.trim(), nameIsManual: true } : group) })
     case 'group/link-server':

@@ -47,6 +47,32 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.delete(f'/boards/{board_id}').status_code, 204)
         self.assertEqual(self.client.get(f'/boards/{board_id}').status_code, 404)
 
+    def test_bulk_delete_and_group_delete_require_board_ownership(self):
+        board_id = self.client.post("/boards", json={"title": "Owner"}).json()["id"]
+        url = f"/boards/{board_id}"
+        group_id = self.client.post(f"{url}/groups", json={"name": "Topic"}).json()["id"]
+        cards = [self.client.post(f"{url}/ideas", json={"text": f"Memo {i}"}).json()["id"] for i in range(3)]
+        self.assertEqual(self.client.patch(f"{url}/ideas/{cards[2]}/group", json={"group_id": group_id}).status_code, 200)
+        with TestClient(create_app(self.path)) as other:
+            self.assertEqual(other.delete(f"{url}/groups/{group_id}").status_code, 401)
+            self.assertEqual(other.post("/auth/signup", json={
+                "email": "other@example.test", "password": "local-testing",
+            }).status_code, 201)
+            self.assertEqual(other.delete(f"{url}/groups/{group_id}").status_code, 404)
+            self.assertEqual(other.post(f"{url}/ideas/delete", json={"idea_ids": None}).status_code, 404)
+
+        self.assertEqual(self.client.post(f"{url}/ideas/delete", json={"idea_ids": cards[:2]}).status_code, 204)
+        remaining = self.client.get(url).json()["ideas"]
+        self.assertEqual([idea["id"] for idea in remaining], cards[2:])
+        self.assertEqual(remaining[0]["group_id"], group_id)
+        self.assertEqual(self.client.delete(f"{url}/groups/{group_id}").status_code, 204)
+        self.assertIsNone(self.client.get(url).json()["ideas"][0]["group_id"])
+        self.assertEqual(self.client.post(f"{url}/groups", json={"name": "Keep"}).status_code, 201)
+        self.assertEqual(self.client.post(f"{url}/ideas/delete", json={"idea_ids": None}).status_code, 204)
+        board = self.client.get(url).json()
+        self.assertEqual(board["ideas"], [])
+        self.assertEqual([group["name"] for group in board["groups"]], ["Keep"])
+
     def test_validation_and_board_isolation(self):
         self.assertEqual(self.client.post('/boards', json={'title': '   '}).status_code, 422)
         first = self.client.post('/boards', json={'title': 'A'}).json()['id']

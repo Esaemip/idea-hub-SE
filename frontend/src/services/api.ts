@@ -207,6 +207,8 @@ export interface ApiClient {
   createIdea(text: string): Promise<RemoteIdea>
   updateIdea(id: number, text: string): Promise<RemoteIdea>
   deleteIdea(id: number): Promise<void>
+  deleteIdeas(ids: number[] | null): Promise<void>
+  deleteGroup(id: number): Promise<void>
   createGroup(name: string): Promise<RemoteGroup>
   renameGroup(id: number, name: string): Promise<RemoteGroup>
   moveIdea(id: number, groupId: number | null): Promise<RemoteIdea>
@@ -244,6 +246,8 @@ export const createApiClient = (baseUrl: string, boardId: number): ApiClient => 
       }
     },
     createGroup: (name) => request(base, `/boards/${boardId}/groups`, { method: 'POST', body: JSON.stringify({ name }) }),
+    deleteIdeas: (ids) => request(base, `/boards/${boardId}/ideas/delete`, { method: 'POST', body: JSON.stringify({ idea_ids: ids }) }),
+    deleteGroup: (id) => request(base, `/boards/${boardId}/groups/${id}`, { method: 'DELETE' }),
     renameGroup(id, name) {
       if (id <= 0) return Promise.reject(new ApiError('저장된 그룹 ID가 올바르지 않아요.', 400))
       return request(base, `/boards/${boardId}/groups/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) })

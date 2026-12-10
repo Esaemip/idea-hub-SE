@@ -20,6 +20,8 @@ interface SidebarProps {
   favorites: Idea[]
   onOpenFavorite: (id: string) => void
   onOpenBulk: () => void
+  onManageMemos: () => void
+  onDeleteBoard?: () => void
 }
 
 function PendingStatus({ message }: { message: string }) {
@@ -31,7 +33,7 @@ function PendingStatus({ message }: { message: string }) {
   return visible ? <span className="sidebar-pending" role="status">{message}</span> : null
 }
 
-export function Sidebar({ profileName, onLogout, previousBoards, onCreate, onSwitch, navigationError, boardTitle, ideaCount, syncing, pendingMessage, locked, onHide, favorites, onOpenFavorite, onOpenBulk }: SidebarProps) {
+export function Sidebar({ profileName, onLogout, previousBoards, onCreate, onSwitch, navigationError, boardTitle, ideaCount, syncing, pendingMessage, locked, onHide, favorites, onOpenFavorite, onOpenBulk, onManageMemos, onDeleteBoard }: SidebarProps) {
   const [query, setQuery] = useState('')
   const [favoritesOpen, setFavoritesOpen] = useState(false)
   const search = query.trim().toLocaleLowerCase('ko-KR')
@@ -95,6 +97,8 @@ export function Sidebar({ profileName, onLogout, previousBoards, onCreate, onSwi
             disabled={busy} onClick={() => onOpenFavorite(idea.id)}>{idea.text}</button>) : <span>즐겨찾는 메모가 없어요.</span>}
         </div>}
         <button type="button" className="sidebar-link" disabled={locked} onClick={onOpenBulk}><StackIcon />여러 개 입력</button>
+        <button type="button" className="sidebar-link" disabled={busy || !ideaCount} onClick={onManageMemos}>메모 삭제 관리</button>
+        {onDeleteBoard && <button type="button" className="sidebar-link" disabled={busy} onClick={onDeleteBoard}>현재 보드 삭제</button>}
       </nav>
       <div className="sidebar-recent">
         <BoardSearch value={query} onChange={setQuery} />

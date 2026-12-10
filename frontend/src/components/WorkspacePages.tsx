@@ -6,7 +6,7 @@ import { LogoMark, PlusIcon } from './Icons'
 
 type ChangeBoard = { mode: 'create' } | { mode: 'rename' | 'delete'; board: BoardSummary }
 
-function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   return <dialog className="team-dialog" aria-label={title} ref={node => { dialog.current = node; if (node && !node.open) node.showModal() }}
     onCancel={event => { event.preventDefault(); onClose() }}>

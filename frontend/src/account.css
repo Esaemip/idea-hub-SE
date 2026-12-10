@@ -52,6 +52,11 @@
 .team-dialog { border:0; width:min(460px,90vw); padding:24px; border-radius:18px; box-shadow:0 24px 60px #11111847; }
 .team-dialog::backdrop { background:#11111869; }
 .team-dialog p { margin-bottom:16px; }
+.memo-delete-list { display:grid; gap:4px; max-height:45vh; overflow:auto; margin-bottom:16px; }
+.memo-delete-list label { display:flex; align-items:flex-start; gap:10px; padding:8px; border-bottom:1px solid #ececf0; }
+.memo-delete-list input[type=checkbox] { flex:none; width:16px; height:16px; margin:2px 0 0; }
+.memo-delete-list span { overflow-wrap:anywhere; white-space:pre-wrap; }
+.memo-delete-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 .dialog-actions { justify-content:flex-end; }
 .danger { color:#a3203a; }
 

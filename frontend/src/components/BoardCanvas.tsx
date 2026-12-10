@@ -36,6 +36,7 @@ interface BoardCanvasProps {
   onPlace: (changes: Record<string, SavedPosition>) => void
   onUpdate: (idea: Idea, text: string) => Promise<void>
   onDelete: (idea: Idea) => Promise<void>
+  onDeleteGroup: (id: string, name: string) => void
   onFavorite: (id: string) => void
   onMove: (idea: Idea, groupId: string | null) => Promise<void>
   onRenameGroup: (groupId: string, name: string) => Promise<boolean>
@@ -465,6 +466,7 @@ export function BoardCanvas(props: BoardCanvasProps) {
                       <span className="topic-count">{row.ideas.length}</span>
                     </button>
                     {row.group ? <button type="button" className="icon-button plain topic-edit" aria-label={`${name} 이름 고치기`} tabIndex={isCards ? -1 : 0} disabled={locked} onClick={() => setRenaming({ id: row.group!.id, name: row.group!.name, error: '' })}><PencilIcon /></button> : null}
+                    {!isCards && row.group && <button type="button" className="button ghost compact" disabled={locked} onClick={() => props.onDeleteGroup(row.key, name)}>그룹 삭제</button>}
                   </>
                 )}
               </div>

@@ -167,6 +167,31 @@ export const useIdeaBoard = (selected?: Board, storageScope = scope) => {
 
   const toggleFavorite = useCallback((id: string) => dispatch({ type: 'idea/favorite', id }), [])
 
+  const deleteIdeas = useCallback(async (ideas: Idea[], all: boolean) => {
+    if (analyzingRef.current) return false
+    const deleted = await remoteTask(async (api) => {
+      const ids = await Promise.all(ideas.map(idea => idea.serverId ?? pendingIdeaCreates.current.get(idea.id)))
+      const serverIds = ids.filter((id): id is number => id !== undefined)
+      if (all || serverIds.length) await api.deleteIdeas(all ? null : serverIds)
+    })
+    if (deleted) {
+      for (const idea of ideas) pendingIdeaCreates.current.delete(idea.id)
+      dispatch({ type: 'ideas/delete', ids: new Set(ideas.map(idea => idea.id)) })
+    }
+    return deleted
+  }, [remoteTask])
+
+  const deleteGroup = useCallback(async (id: string) => {
+    if (analyzingRef.current) return false
+    const group = boardRef.current.groups.find(item => item.id === id)
+    if (!group) return false
+    const deleted = await remoteTask(async (api) => {
+      if (group.serverId !== undefined) await api.deleteGroup(group.serverId)
+    })
+    if (deleted) dispatch({ type: 'group/delete', id })
+    return deleted
+  }, [remoteTask])
+
   const moveIdea = useCallback(async (idea: Idea, groupId: string | null) => {
     if (analyzingRef.current) return
     const currentBoard = boardRef.current
@@ -310,5 +335,5 @@ export const useIdeaBoard = (selected?: Board, storageScope = scope) => {
 
   const dismissAnalysisNotice = useCallback(() => setAnalysisNotice(null), [])
 
-  return { board, client, syncState, syncMessage, remoteEnabled: Boolean(client), analyzing, analysisStage, analysisNotice, dismissAnalysisNotice, addIdeas, updateIdea, deleteIdea, toggleFavorite, moveIdea, addGroup, renameGroup, analyzeBoard, reloadRemote, openBoard }
+  return { board, client, syncState, syncMessage, remoteEnabled: Boolean(client), analyzing, analysisStage, analysisNotice, dismissAnalysisNotice, addIdeas, updateIdea, deleteIdea, deleteIdeas, toggleFavorite, moveIdea, addGroup, renameGroup, deleteGroup, analyzeBoard, reloadRemote, openBoard }
 }
