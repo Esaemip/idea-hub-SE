@@ -4,7 +4,7 @@
 
 ## 팀 시연
 
-**[Idea Hub 사이트 열기](https://vision-bass-intranet-smtp.trycloudflare.com/)**
+**[Idea Hub 사이트 열기](https://port-vancouver-art-gay.trycloudflare.com/)**
 
 다른 장소에서도 회원가입하거나 로그인해 내 보드를 열 수 있습니다. 호스트 PC와 터널이 실행되는 동안 접속할 수 있으며, 터널을 다시 시작하면 주소가 바뀔 수 있습니다. 분류를 시험할 때는 외부 AI에 전송해도 되는 예시 메모를 사용하세요.
 
