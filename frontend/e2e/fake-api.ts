@@ -7,6 +7,7 @@ export interface FakeGroup { id: number; board_id: number; name: string; name_is
 const TOPICS: Array<[string, string[]]> = [['검색', ['검색', '찾', '필터']], ['화면', ['화면', '버튼', '색', '디자인']], ['저장', ['저장', '기록']]]
 
 export const fakeApi = async (page: Page, options: { analyzeStatus?: number } = {}) => {
+  await page.addInitScript(() => { if (!location.hash) history.replaceState(null, '', '#board/1') })
   const now = () => new Date().toISOString()
   const state = { title: '아이디어 허브', ideas: [] as FakeIdea[], groups: [] as FakeGroup[], nextId: 1 }
   const topicGroups = new Map<string, number>()
@@ -23,6 +24,7 @@ export const fakeApi = async (page: Page, options: { analyzeStatus?: number } = 
     const groupMatch = path.match(/\/groups\/(\d+)/)
     const idea = idMatch ? state.ideas.find((item) => item.id === Number(idMatch[1])) : undefined
 
+    if (path === '/auth/session') return route.fulfill({ json: { user: { id: 1 }, boards: [board()] } })
     if (method === 'GET' && path === '/boards/1') return route.fulfill({ json: board() })
     if (method === 'POST' && path === '/boards/1/ideas') {
       const created = { id: state.nextId++, board_id: 1, text: String(body?.text), group_id: null, assignment_is_manual: false, created_at: now(), updated_at: now() }

@@ -3,13 +3,19 @@ import type { Idea } from '../types'
 /** Canvas sizes follow docs/design/board-ui (Memo board). All values are world pixels before zoom. */
 export const WORLD_WIDTH = 1360
 export const NOTE_WIDTH = 200
-export const DRAFT_WIDTH = 400
+const CARD_GAP = 12
+const GRID_LEFT = 48
+
+export function columnsForWidth(width: number, zoom: number) {
+  return Math.max(1, Math.floor((width / zoom - GRID_LEFT + CARD_GAP) / (NOTE_WIDTH + CARD_GAP)))
+}
 export const ROW_NOTE_WIDTH = 190
 export const ROW_NOTE_HEIGHT = 162
 export const ZOOM_STEPS = [0.5, 0.6, 0.7, 0.85, 1, 1.25] as const
 export const DEFAULT_ZOOM_INDEX = 2
 
 export interface Point { x: number; y: number }
+export type SavedPosition = Point | { slot: number; columns: number }
 
 export const YELLOW_PAPER = '#FFEF96'
 
@@ -38,29 +44,7 @@ export const UNCLASSIFIED_THEME: TopicTheme = { accent: '#8A8D97', border: '#E7E
 
 export const topicTheme = (index: number): TopicTheme => TOPIC_THEMES[index % TOPIC_THEMES.length]
 
-const lineCount = (text: string, perLine: number): number =>
-  text.split('\n').reduce((total, line) => total + Math.max(1, Math.ceil(line.length / perLine)), 0)
-
-/** Height of a pasted sticky note in the card view. */
-export const noteHeight = (text: string): number => Math.max(200, 48 + lineCount(text, 8) * 27)
-
-/** Height of the borderless draft that is still being written. */
-export const draftHeight = (text: string): number => Math.max(1, lineCount(text, 13)) * 30 + 12
-
-export const slot = (index: number): Point => ({ x: 48 + (index % 5) * 234, y: 40 + Math.floor(index / 5) * 232 })
-
-export interface PlacedNote extends Point { h: number }
-
-export const overlaps = (placed: PlacedNote[], point: Point): boolean =>
-  placed.some((note) => point.x < note.x + NOTE_WIDTH + 14 && point.x + NOTE_WIDTH + 14 > note.x && point.y < note.y + note.h + 12 && point.y + 200 > note.y)
-
-export const nextFreeSlot = (placed: PlacedNote[]): Point => {
-  for (let index = 0; index < 400; index += 1) {
-    const point = slot(index)
-    if (!overlaps(placed, point)) return point
-  }
-  return slot(placed.length)
-}
+export interface PlacedNote extends Point { h: number; slot?: number }
 
 /** Clamp a point so a note stays inside the canvas width. */
 export const clampToWorld = (point: Point): Point => ({
@@ -84,38 +68,55 @@ const byCreation = (ideas: Idea[]): Idea[] => ideas
   .map((entry) => entry.idea)
 
 /**
- * Place every note: saved positions first, then the remaining notes (oldest first) in the
- * first free slot of the 5-column grid from the design.
+ * Keep manual placements and arrange other notes in reading order. Each row
+ * reserves a square for each card so opening a long memo does not move its neighbors.
  */
-export const layoutNotes = (ideas: Idea[], saved: Record<string, Point>): Map<string, PlacedNote> => {
+export const layoutNotes = (ideas: Idea[], saved: Record<string, SavedPosition>, columns: number): Map<string, PlacedNote> => {
   const result = new Map<string, PlacedNote>()
-  const placed: PlacedNote[] = []
+  const manual: Point[] = []
+  const used = new Set<number>()
   const ordered = byCreation(ideas)
+  const atSlot = (slot: number) => ({
+    x: GRID_LEFT + slot % columns * (NOTE_WIDTH + CARD_GAP),
+    y: 40 + Math.floor(slot / columns) * (NOTE_WIDTH + CARD_GAP),
+    h: NOTE_WIDTH, slot,
+  })
+  const overlapsManual = (point: Point) => manual.some(note =>
+    Math.abs(note.x - point.x) < NOTE_WIDTH + 8 && Math.abs(note.y - point.y) < NOTE_WIDTH + 8)
   for (const idea of ordered) {
     const point = saved[positionKey(idea)] ?? saved[idea.id]
-    if (!point) continue
-    const note = { ...point, h: noteHeight(idea.text) }
-    result.set(idea.id, note)
-    placed.push(note)
+    if (point && 'x' in point) {
+      manual.push(point)
+      result.set(idea.id, { ...point, h: NOTE_WIDTH })
+    }
   }
+  // Preserve occupied slots during a drop. If the width changes, reflow grid
+  // cards and route around free-positioned cards at their world coordinates.
+  for (const idea of ordered) {
+    const savedSlot = saved[positionKey(idea)] ?? saved[idea.id]
+    if (!savedSlot || !('slot' in savedSlot) || used.has(savedSlot.slot)) continue
+    const box = atSlot(savedSlot.slot)
+    if (savedSlot.columns !== columns && overlapsManual(box)) continue
+    used.add(savedSlot.slot)
+    result.set(idea.id, box)
+  }
+  let slot = 0
   for (const idea of ordered) {
     if (result.has(idea.id)) continue
-    const note = { ...nextFreeSlot(placed), h: noteHeight(idea.text) }
-    result.set(idea.id, note)
-    placed.push(note)
+    while (used.has(slot) || overlapsManual(atSlot(slot))) slot++
+    result.set(idea.id, atSlot(slot++))
   }
   return result
 }
 
-export const canvasHeight = (notes: Iterable<PlacedNote>, draft?: PlacedNote | null): number => {
+export const canvasHeight = (notes: Iterable<PlacedNote>): number => {
   let bottom = 0
   for (const note of notes) bottom = Math.max(bottom, note.y + note.h)
-  if (draft) bottom = Math.max(bottom, draft.y + draft.h + 40)
   return Math.max(780, bottom + 200)
 }
 
 /** Re-key positions saved under a local id once the server id is known. Returns the same object when nothing moves. */
-export const movePositionsToServerIds = (positions: Record<string, Point>, ideas: Idea[]): Record<string, Point> => {
+export const movePositionsToServerIds = (positions: Record<string, SavedPosition>, ideas: Idea[]): Record<string, SavedPosition> => {
   let next = positions
   for (const idea of ideas) {
     const key = positionKey(idea)

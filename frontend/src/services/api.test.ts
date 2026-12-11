@@ -42,6 +42,30 @@ describe('createApiClient', () => {
 
     expect(summary).toEqual({ targetCount: 4, unclassifiedCount: 4 })
   })
+  it('reads provider timings and the live analysis stage', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        id: 3, title: '분석 보드', updated_at: '2026-11-25T01:00:00Z', groups: [], ideas: [],
+        analysis: { target_count: 2, unclassified_count: 0, provider: 'groq', attempts: [
+          { provider: 'gemini', attempt: 1, status: 'timeout', duration_ms: 8001 },
+          { provider: 'groq', attempt: 1, status: 'success', duration_ms: 941 },
+        ] },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        status: 'running', stage: 'groq', attempt: 1, elapsed_ms: 8300,
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    const api = createApiClient('http://localhost:8000', 3)
+
+    const { summary } = await api.analyzeBoard()
+    const status = await api.loadAnalysisStatus()
+
+    expect(summary).toMatchObject({ provider: 'groq', attempts: [
+      { provider: 'gemini', status: 'timeout', durationMs: 8001 },
+      { provider: 'groq', status: 'success', durationMs: 941 },
+    ] })
+    expect(status).toEqual({ status: 'running', stage: 'groq', attempt: 1, elapsedMs: 8300 })
+    expect(String(fetchMock.mock.calls[1][0])).toContain('/boards/3/analysis-status')
+  })
   it('keeps a slow analysis request alive past the normal API timeout', async () => {
     vi.useFakeTimers()
     let finishAnalysis!: (response: Response) => void

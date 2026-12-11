@@ -26,6 +26,22 @@ interface RemoteBoard {
 export interface AnalysisSummary {
   targetCount: number
   unclassifiedCount: number
+  provider?: 'gemini' | 'groq' | 'local'
+  attempts?: Array<{
+    provider: 'gemini' | 'groq' | 'local'
+    attempt: number
+    status: string
+    durationMs: number
+  }>
+}
+
+export type AnalysisStage = 'idle' | 'preparing' | 'gemini' | 'groq' | 'local' | 'saving' | 'completed' | 'failed'
+
+export interface AnalysisStatus {
+  status: 'idle' | 'running' | 'completed' | 'failed'
+  stage: AnalysisStage
+  attempt: number
+  elapsedMs: number
 }
 
 export interface AnalysisOutcome {
@@ -37,8 +53,36 @@ export interface AnalysisOutcome {
 const readAnalysisSummary = (remote: unknown): AnalysisSummary | null => {
   const analysis = remote && typeof remote === 'object' ? (remote as { analysis?: unknown }).analysis : undefined
   if (!analysis || typeof analysis !== 'object') return null
-  const { target_count: targetCount, unclassified_count: unclassifiedCount } = analysis as Record<string, unknown>
-  return isInteger(targetCount) && isInteger(unclassifiedCount) ? { targetCount, unclassifiedCount } : null
+  const { target_count: targetCount, unclassified_count: unclassifiedCount, provider, attempts } = analysis as Record<string, unknown>
+  if (!isInteger(targetCount) || !isInteger(unclassifiedCount)) return null
+  const parsedAttempts: AnalysisSummary['attempts'] = Array.isArray(attempts) ? attempts.flatMap((value) => {
+    if (!value || typeof value !== 'object') return []
+    const item = value as Record<string, unknown>
+    if ((item.provider !== 'gemini' && item.provider !== 'groq' && item.provider !== 'local')
+      || !isInteger(item.attempt) || typeof item.status !== 'string' || !isInteger(item.duration_ms)) return []
+    return [{ provider: item.provider as 'gemini' | 'groq' | 'local', attempt: item.attempt, status: item.status, durationMs: item.duration_ms }]
+  }) : undefined
+  if (provider === 'gemini' || provider === 'groq' || provider === 'local') {
+    return { targetCount, unclassifiedCount, provider, ...(parsedAttempts ? { attempts: parsedAttempts } : {}) }
+  }
+  return { targetCount, unclassifiedCount, ...(parsedAttempts ? { attempts: parsedAttempts } : {}) }
+}
+
+const readAnalysisStatus = (remote: unknown): AnalysisStatus => {
+  if (!remote || typeof remote !== 'object') throw new ApiError('분석 상태 응답 형식이 올바르지 않아요.', 502)
+  const value = remote as Record<string, unknown>
+  const statuses = ['idle', 'running', 'completed', 'failed']
+  const stages = ['idle', 'preparing', 'gemini', 'groq', 'local', 'saving', 'completed', 'failed']
+  if (!statuses.includes(String(value.status)) || !stages.includes(String(value.stage))
+    || !isInteger(value.attempt) || !isInteger(value.elapsed_ms)) {
+    throw new ApiError('분석 상태 응답 형식이 올바르지 않아요.', 502)
+  }
+  return {
+    status: value.status as AnalysisStatus['status'],
+    stage: value.stage as AnalysisStage,
+    attempt: value.attempt,
+    elapsedMs: value.elapsed_ms,
+  }
 }
 
 const palette = ['#2f6feb', '#8b3fd9', '#0e9468', '#e8620f', '#d6336c', '#7a5c00']
@@ -121,12 +165,13 @@ const readErrorDetail = (body: unknown): string | null => {
   return null
 }
 
-const request = async <T>(baseUrl: string, path: string, init?: RequestInit, options: RequestOptions = {}): Promise<T> => {
+export const request = async <T>(baseUrl: string, path: string, init?: RequestInit, options: RequestOptions = {}): Promise<T> => {
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), options.timeoutMs ?? REQUEST_TIMEOUT_MS)
   let response: Response
   try {
     response = await fetch(`${baseUrl}${path}`, {
+      credentials: 'include',
       ...init,
       signal: init?.signal ?? controller.signal,
       headers: init?.body ? { 'Content-Type': 'application/json', ...init.headers } : init?.headers,
@@ -140,6 +185,7 @@ const request = async <T>(baseUrl: string, path: string, init?: RequestInit, opt
     window.clearTimeout(timeout)
   }
   if (!response.ok) {
+    if (response.status === 401 && (path.startsWith('/boards') || path.startsWith('/auth/security/') || path === '/auth/profile')) window.dispatchEvent(new Event('session-expired'))
     let message = '서버 요청을 처리하지 못했어요.'
     try {
       const detail = readErrorDetail(await response.json())
@@ -157,9 +203,12 @@ export interface ApiClient {
   createBoard(title: string): Promise<Board>
   loadBoard(): Promise<Board>
   analyzeBoard(): Promise<AnalysisOutcome>
+  loadAnalysisStatus(): Promise<AnalysisStatus>
   createIdea(text: string): Promise<RemoteIdea>
   updateIdea(id: number, text: string): Promise<RemoteIdea>
   deleteIdea(id: number): Promise<void>
+  deleteIdeas(ids: number[] | null): Promise<void>
+  deleteGroup(id: number): Promise<void>
   createGroup(name: string): Promise<RemoteGroup>
   renameGroup(id: number, name: string): Promise<RemoteGroup>
   moveIdea(id: number, groupId: number | null): Promise<RemoteIdea>
@@ -179,9 +228,12 @@ export const createApiClient = (baseUrl: string, boardId: number): ApiClient => 
     async analyzeBoard() {
       const remote = await request<unknown>(base, `/boards/${boardId}/analyze`, { method: 'POST', body: JSON.stringify({}) }, {
         timeoutMs: ANALYSIS_TIMEOUT_MS,
-        timeoutMessage: '분석이 예상보다 오래 걸리고 있어요. 서버에서 새로고침해 결과를 확인한 뒤 다시 시도해 주세요.',
+        timeoutMessage: '분석이 예상보다 오래 걸리고 있어요. 보드를 다시 열어 분류 결과를 확인해 주세요.',
       })
       return { board: toBoard(remote), summary: readAnalysisSummary(remote) }
+    },
+    async loadAnalysisStatus() {
+      return readAnalysisStatus(await request<unknown>(base, `/boards/${boardId}/analysis-status`))
     },
     createIdea: (text) => request(base, `/boards/${boardId}/ideas`, { method: 'POST', body: JSON.stringify({ text }) }),
     updateIdea: (id, text) => request(base, `/boards/${boardId}/ideas/${id}`, { method: 'PATCH', body: JSON.stringify({ text }) }),
@@ -194,6 +246,8 @@ export const createApiClient = (baseUrl: string, boardId: number): ApiClient => 
       }
     },
     createGroup: (name) => request(base, `/boards/${boardId}/groups`, { method: 'POST', body: JSON.stringify({ name }) }),
+    deleteIdeas: (ids) => request(base, `/boards/${boardId}/ideas/delete`, { method: 'POST', body: JSON.stringify({ idea_ids: ids }) }),
+    deleteGroup: (id) => request(base, `/boards/${boardId}/groups/${id}`, { method: 'DELETE' }),
     renameGroup(id, name) {
       if (id <= 0) return Promise.reject(new ApiError('저장된 그룹 ID가 올바르지 않아요.', 400))
       return request(base, `/boards/${boardId}/groups/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) })
